@@ -11,6 +11,11 @@ ignore = [
     # (e.g. `pastey`) for this to close. Not a vulnerability, just
     # abandoned maintenance — accepted until ratatui moves off it.
     "RUSTSEC-2024-0436",
+    # chrono (direct dependency of protocol, runtime, workflow-runtime and
+    # provider-codex) is flagged unmaintained. No safe upgrade exists per the
+    # advisory; closing it means moving those crates to `time` or `jiff`.
+    # Not a vulnerability — accepted until that migration is done.
+    "RUSTSEC-2026-0543",
 ]
 
 [licenses]
