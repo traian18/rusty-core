@@ -5,8 +5,14 @@
 //! 2. [`drop_prefix`] drops the oldest messages, only at tool-pair-safe cut
 //!    points.
 //! 3. Pinned messages (and optionally the first user message) survive both.
+//!
+//! `fit` is the last resort when those leave a history that is still too large.
 
 use std::collections::{HashMap, HashSet};
+
+mod fit;
+
+pub(crate) use fit::{chars_of, clip_longest, newest_that_fit, shrink_to};
 
 use rusty_protocol::ids::{MessageId, Timestamp, ToolCallId};
 use rusty_protocol::messages::{AgentMessage, ContentBlock, MessageRole};

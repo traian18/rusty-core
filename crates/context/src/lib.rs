@@ -9,6 +9,7 @@ pub mod backend;
 pub mod compaction;
 pub mod importance;
 pub mod observability;
+pub mod overflow;
 pub mod policy;
 pub mod provider;
 pub mod providers;
@@ -17,8 +18,9 @@ pub mod superseded;
 #[cfg(test)]
 mod testing;
 mod visibility;
+pub mod windows;
 
-pub use backend::ContextAssemblingBackend;
+pub use backend::{ContextAssemblingBackend, CONTEXT_OVERFLOW_CODE};
 #[cfg(feature = "jev-http")]
 pub use importance::OpenRouterDecisions;
 pub use importance::{
@@ -39,3 +41,4 @@ pub use summary::{
     CONTEXT_SUMMARY_PURPOSE,
 };
 pub use superseded::SupersededReadsProvider;
+pub use windows::ModelWindows;

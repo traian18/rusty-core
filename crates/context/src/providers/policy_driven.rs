@@ -11,15 +11,18 @@ use rusty_protocol::ids::MessageId;
 
 use rusty_runtime::traits::Workspace;
 
-use crate::compaction::{drop_prefix, elide_tool_results, truncation_note, Retention};
+use crate::compaction::{
+    chars_of, clip_longest, drop_prefix, elide_tool_results, newest_that_fit, truncation_note,
+    Retention,
+};
 use crate::observability::{
     CompactionMode, CompactionPhase, CompactionTelemetry, ContextObserver, MeasurementStage,
 };
 use crate::policy::{ContextBudget, ContextDecision, ContextPolicy, TokenEstimate};
 use crate::provider::{ContextObservation, ContextProvider};
-use crate::providers::truncating::message_char_len;
 use crate::visibility::outcome_of;
 use crate::visibility::CompactionOperation;
+use crate::windows::ModelWindows;
 use rusty_protocol::events::CompactionType;
 
 /// A record of one compaction decision, kept for observability.
@@ -58,22 +61,20 @@ pub struct CompactionRecord {
 /// opposed to [`TruncatingCompactionProvider`](crate::providers::TruncatingCompactionProvider)'s fixed `max_chars` cutoff,
 /// which has no notion of *which* model it's assembling for.
 ///
-/// `context_window` is supplied at construction (from the session's chosen
-/// model's `ModelDescriptor::context_window`) rather than looked up
-/// per-request — reasonable since a session's model rarely changes
-/// mid-conversation; a session that changes model mid-flight (M4's
-/// `ConfigureExecution`) will keep compacting against the window it was
-/// built with until the provider is reconstructed. When `context_window` is
-/// `None` (unknown model, or a model whose catalog entry doesn't report
-/// one), this falls back to `TruncatingCompactionProvider`'s behavior rather
-/// than silently skipping compaction — a known model gets policy-aware
-/// sizing, an unknown one still gets a safety-net cap.
+/// The window is the one of the request's own model
+/// ([`with_model_windows`](Self::with_model_windows)), so a session that
+/// changes model mid-flight (`ConfigureExecution`) compacts for the new one.
+/// When it is unknown (the model's catalog entry doesn't report one), this
+/// falls back to `TruncatingCompactionProvider`'s behavior rather than
+/// silently skipping compaction — a known model gets policy-aware sizing, an
+/// unknown one still gets a safety-net cap. So does a window too small for
+/// the policy's output reserve, with a cap of half the window.
 pub struct PolicyDrivenCompactionProvider {
     inner: Arc<dyn ContextProvider>,
     policy: ContextPolicy,
-    context_window: Option<u64>,
+    windows: Arc<ModelWindows>,
     keep_recent: usize,
-    /// Fallback raw character cap used only when `context_window` is `None`.
+    /// Fallback raw character cap used only when the model's window is unknown.
     fallback_max_chars: usize,
     retention: Retention,
     last_compaction: Mutex<Option<CompactionRecord>>,
@@ -87,11 +88,22 @@ pub struct PolicyDrivenCompactionProvider {
 /// this errs toward compacting a little early rather than a little late.
 pub const APPROX_CHARS_PER_TOKEN: usize = 4;
 
+/// However large the instructions and tools are, the history keeps this much.
+const MIN_MESSAGE_CHARS: usize = 4_000;
+
 pub(crate) fn estimate_tokens(request: &ExecutionRequest) -> TokenEstimate {
-    let system_chars = request.system_prompt.len();
-    let message_chars: usize = request.messages.iter().map(message_char_len).sum();
-    let total_chars = system_chars.saturating_add(message_chars);
+    let total_chars = fixed_chars(request).saturating_add(chars_of(&request.messages));
     TokenEstimate::approximate((total_chars / APPROX_CHARS_PER_TOKEN) as u64)
+}
+
+/// The part of a request no compaction can shorten: its instructions and its tool definitions.
+pub(crate) fn fixed_chars(request: &ExecutionRequest) -> usize {
+    let tools: usize = request
+        .tools
+        .iter()
+        .map(|tool| tool.name.len() + tool.description.len() + tool.input_schema.to_string().len())
+        .sum();
+    request.system_prompt.len().saturating_add(tools)
 }
 
 impl PolicyDrivenCompactionProvider {
@@ -105,7 +117,7 @@ impl PolicyDrivenCompactionProvider {
         Self {
             inner,
             policy,
-            context_window,
+            windows: Arc::new(ModelWindows::new(context_window)),
             keep_recent,
             fallback_max_chars,
             retention: Retention::default(),
@@ -113,6 +125,12 @@ impl PolicyDrivenCompactionProvider {
             observer: None,
             compaction_count: AtomicU64::new(0),
         }
+    }
+
+    /// Sizes each request by its own model's window, instead of one window for all of them.
+    pub fn with_model_windows(mut self, windows: Arc<ModelWindows>) -> Self {
+        self.windows = windows;
+        self
     }
 
     /// Attach bounded, non-blocking context telemetry.
@@ -202,15 +220,14 @@ impl PolicyDrivenCompactionProvider {
         observation: Option<&ContextObservation>,
     ) -> ExecutionRequest {
         let before = estimate_tokens(&request).tokens;
-        let triggered = match self
-            .policy
-            .evaluate(self.context_window, estimate_tokens(&request))
-        {
+        let window = self.windows.of(&request);
+        let triggered = match self.policy.evaluate(window, estimate_tokens(&request)) {
             ContextDecision::CompactBeforeRequest { .. } => true,
-            ContextDecision::Unavailable { .. } if self.context_window.is_none() => {
-                total_chars_of(&request) > self.fallback_max_chars
+            ContextDecision::Unavailable { .. } => {
+                chars_of(&request.messages) > self.flat_cap(&request, window)
             }
-            _ => false,
+            ContextDecision::Proceed { .. }
+            | ContextDecision::ScheduleBackgroundCompaction { .. } => false,
         };
         let telemetry = CompactionTelemetry {
             observer: self.observer.clone(),
@@ -222,7 +239,7 @@ impl PolicyDrivenCompactionProvider {
             observer.measure(
                 &request,
                 self.policy,
-                self.context_window,
+                window,
                 MeasurementStage::BeforeCompaction,
             );
         }
@@ -236,7 +253,7 @@ impl PolicyDrivenCompactionProvider {
         if triggered {
             telemetry.update(CompactionPhase::Started, Some(before), None);
         }
-        let request = self.prepare(request);
+        let request = self.prepare(request, window);
         let after = estimate_tokens(&request).tokens;
         if triggered {
             let phase = if after < before {
@@ -253,7 +270,7 @@ impl PolicyDrivenCompactionProvider {
             observer.measure(
                 &request,
                 self.policy,
-                self.context_window,
+                window,
                 MeasurementStage::AfterCompaction,
             );
         }
@@ -262,18 +279,18 @@ impl PolicyDrivenCompactionProvider {
 }
 
 impl PolicyDrivenCompactionProvider {
-    fn prepare(&self, request: ExecutionRequest) -> ExecutionRequest {
-        let Some(context_window) = self.context_window else {
-            return self.compact_without_window(request);
-        };
+    fn prepare(&self, request: ExecutionRequest, window: Option<u64>) -> ExecutionRequest {
         let projected = estimate_tokens(&request);
-        match self.policy.evaluate(Some(context_window), projected) {
+        match self.policy.evaluate(window, projected) {
             // Soft-limit pressure is a signal for a host to schedule *background* compaction
             // ahead of the next request; this provider has no async background task to hand that
             // off to, so the request proceeds unmodified, as it does below the soft limit.
             ContextDecision::Proceed { .. }
-            | ContextDecision::ScheduleBackgroundCompaction { .. }
-            | ContextDecision::Unavailable { .. } => request,
+            | ContextDecision::ScheduleBackgroundCompaction { .. } => request,
+            ContextDecision::Unavailable { .. } => {
+                let cap = self.flat_cap(&request, window);
+                self.compact_to_flat_cap(request, cap, window.is_some())
+            }
             ContextDecision::CompactBeforeRequest { budget } => {
                 self.compact_to_budget(request, projected, budget)
             }
@@ -282,26 +299,48 @@ impl PolicyDrivenCompactionProvider {
 }
 
 impl PolicyDrivenCompactionProvider {
-    /// Unknown window: no policy-based sizing is possible, but the payload must not be unbounded,
-    /// so the flat character cap applies instead.
-    fn compact_without_window(&self, mut request: ExecutionRequest) -> ExecutionRequest {
-        let total_chars = total_chars_of(&request);
-        if total_chars <= self.fallback_max_chars {
+    /// The most characters of history a request may carry when the policy has no budget for it:
+    /// the fallback for an unknown window, what half of a tiny one leaves otherwise.
+    fn flat_cap(&self, request: &ExecutionRequest, window: Option<u64>) -> usize {
+        match window {
+            None => self.fallback_max_chars,
+            Some(window) => ((window / 2) as usize)
+                .saturating_mul(APPROX_CHARS_PER_TOKEN)
+                .saturating_sub(fixed_chars(request))
+                .max(MIN_MESSAGE_CHARS),
+        }
+    }
+
+    /// No policy-based sizing is possible, but the payload must not be unbounded, so a flat
+    /// character cap applies instead. With `strict`, what is left is shortened to it.
+    fn compact_to_flat_cap(
+        &self,
+        mut request: ExecutionRequest,
+        cap: usize,
+        strict: bool,
+    ) -> ExecutionRequest {
+        let total_chars = chars_of(&request.messages);
+        if total_chars <= cap {
             return request;
         }
+        // There is no policy pressure figure to record.
         let projected_tokens = total_chars / APPROX_CHARS_PER_TOKEN;
-        if self.elide_old_results(&mut request)
-            && total_chars_of(&request) <= self.fallback_max_chars
-        {
+        if self.elide_old_results(&mut request) && chars_of(&request.messages) <= cap {
             self.record(projected_tokens, false, 0, request.messages.len());
             return request;
         }
-        if request.messages.len() <= self.keep_recent {
+        if !strict && request.messages.len() <= self.keep_recent {
             return request;
         }
-        let kept = self.keep_recent;
-        let compacted = self.compact_to(request, kept);
-        // Unknown window: there is no policy pressure figure to record.
+        let kept = if strict {
+            newest_that_fit(&request.messages, self.keep_recent, cap)
+        } else {
+            self.keep_recent
+        };
+        let mut compacted = self.compact_to(request, kept);
+        if strict {
+            clip_longest(&mut compacted.messages, cap);
+        }
         self.record(projected_tokens, false, 0, kept);
         compacted
     }
@@ -316,8 +355,15 @@ impl PolicyDrivenCompactionProvider {
         budget: ContextBudget,
     ) -> ExecutionRequest {
         let target_tokens = self.policy.target_tokens(budget.input_budget, false);
-        let target_chars = (target_tokens as usize).saturating_mul(APPROX_CHARS_PER_TOKEN);
-        if self.elide_old_results(&mut request) && total_chars_of(&request) <= target_chars {
+        let fixed = fixed_chars(&request);
+        let message_chars = |tokens: u64| {
+            (tokens as usize)
+                .saturating_mul(APPROX_CHARS_PER_TOKEN)
+                .saturating_sub(fixed)
+                .max(MIN_MESSAGE_CHARS)
+        };
+        let target_chars = message_chars(target_tokens);
+        if self.elide_old_results(&mut request) && chars_of(&request.messages) <= target_chars {
             self.record(
                 projected.tokens as usize,
                 projected.exact,
@@ -326,8 +372,12 @@ impl PolicyDrivenCompactionProvider {
             );
             return request;
         }
-        let kept = self.messages_to_keep(&request, target_chars);
-        let compacted = self.compact_to(request, kept);
+        let kept = newest_that_fit(&request.messages, self.keep_recent, target_chars);
+        let mut compacted = self.compact_to(request, kept);
+        // Protected messages and the newest one survive at any size; they must still fit, below
+        // the pressure that made this request compact.
+        let hard_limit = budget.input_budget * u64::from(self.policy.hard_limit_percent) / 100;
+        clip_longest(&mut compacted.messages, message_chars(hard_limit));
         self.record(
             projected.tokens as usize,
             projected.exact,
@@ -337,25 +387,8 @@ impl PolicyDrivenCompactionProvider {
         compacted
     }
 
-    /// How many of the newest messages fit in `target_chars`, never fewer than one.
-    fn messages_to_keep(&self, request: &ExecutionRequest, target_chars: usize) -> usize {
-        let mut kept = request.messages.len().min(self.keep_recent.max(1));
-        while kept > 1 {
-            let tail = &request.messages[request.messages.len() - kept..];
-            if tail.iter().map(message_char_len).sum::<usize>() <= target_chars {
-                break;
-            }
-            kept -= 1;
-        }
-        kept
-    }
-
     /// Whether any old tool output was elided.
     fn elide_old_results(&self, request: &mut ExecutionRequest) -> bool {
         elide_tool_results(&mut request.messages, self.keep_recent, &self.retention) > 0
     }
-}
-
-fn total_chars_of(request: &ExecutionRequest) -> usize {
-    request.messages.iter().map(message_char_len).sum()
 }

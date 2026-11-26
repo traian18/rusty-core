@@ -55,6 +55,14 @@ impl SessionBuilder {
         self
     }
 
+    /// The context windows of the models the session sends requests on. The context wrapper
+    /// fits each request's output to its model's window and recovers when a provider rejects a
+    /// request for its size; give the session's compaction provider the same windows.
+    pub fn model_windows(mut self, windows: Arc<rusty_context::ModelWindows>) -> Self {
+        self.model_windows = windows;
+        self
+    }
+
     /// Register an `AgentToolset` into the session.
     ///
     /// This is an alternative to [`tools`](Self::tools) that takes a

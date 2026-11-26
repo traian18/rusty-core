@@ -227,6 +227,12 @@ pub(super) fn advertise_tools(
     })
 }
 
+/// The context windows a session's requests are sized and reported against.
+pub(super) struct ContextWindows {
+    pub(super) trusted: Option<rusty_context::provider::TrustedModelWindow>,
+    pub(super) by_model: Arc<rusty_context::ModelWindows>,
+}
+
 /// Wrap `backend` in the session's context providers, if it has any.
 ///
 /// The skills provider runs *before* whatever the caller installed, so that
@@ -239,7 +245,7 @@ pub(super) fn assemble_context(
     caller: Option<Arc<dyn ContextProvider>>,
     factory: Option<ContextProviderFactory>,
     observation_bindings: RequestObservationBindings,
-    trusted_model_window: Option<rusty_context::provider::TrustedModelWindow>,
+    windows: ContextWindows,
 ) -> Arc<dyn ExecutionBackend> {
     let factory_provider = factory.map(|factory| factory(backend.clone()));
     let caller = chain(caller, factory_provider);
@@ -247,7 +253,8 @@ pub(super) fn assemble_context(
         Some(provider) => Arc::new(
             rusty_context::ContextAssemblingBackend::new(backend, provider, workspace.clone())
                 .with_observation_bindings(observation_bindings)
-                .with_trusted_model_window(trusted_model_window),
+                .with_trusted_model_window(windows.trusted)
+                .with_model_windows(windows.by_model),
         ),
         None => backend,
     }

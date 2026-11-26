@@ -513,3 +513,42 @@ mod observed {
         assert_eq!(publisher.lifecycle().len(), 2);
     }
 }
+
+#[tokio::test]
+async fn tool_definitions_count_towards_the_budget() {
+    let mut request = empty_request();
+    request.messages = vec![
+        text_message(MessageRole::User, "task"),
+        long_message(MessageRole::Assistant, 4_000),
+        text_message(MessageRole::User, "next"),
+    ];
+    let without = estimate_tokens(&request).tokens;
+    request.tools = vec![rusty_protocol::tools::ToolDescriptor {
+        id: rusty_protocol::ids::ToolId::new(),
+        name: "tool".to_string(),
+        description: "d".repeat(40_000),
+        input_schema: serde_json::json!({ "type": "object" }),
+    }];
+    assert!(estimate_tokens(&request).tokens >= without + 10_000);
+}
+
+#[tokio::test]
+async fn a_protected_message_larger_than_the_window_is_shortened_to_fit() {
+    let provider = PolicyDrivenCompactionProvider::new(
+        Arc::new(ChainedContextProvider::new(vec![])),
+        ContextPolicy::default(),
+        Some(32_000),
+        12,
+        400_000,
+    )
+    .with_anchor_first_user_message(true);
+    let mut request = empty_request();
+    request.messages = vec![
+        long_message(MessageRole::User, 60_000),
+        text_message(MessageRole::Assistant, "ok"),
+        text_message(MessageRole::User, "latest"),
+    ];
+    let result = provider.assemble(request, &FakeWorkspace::new()).await;
+    assert!(estimate_tokens(&result).tokens <= 32_000 * 90 / 100 - 8_192);
+    assert_eq!(result.messages.len(), 3);
+}

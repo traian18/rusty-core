@@ -22,6 +22,7 @@ use crate::policy::{ContextDecision, ContextPolicy};
 use crate::provider::{ContextObservation, ContextProvider};
 use crate::providers::estimate_tokens;
 use crate::visibility::CompactionOperation;
+use crate::windows::ModelWindows;
 use rusty_protocol::events::{CompactionOutcome, CompactionType};
 
 use crate::summary::background::{summarize_in_background, summary_message, task_description};
@@ -41,7 +42,7 @@ pub struct SummarizingCompactionProvider {
     pub(super) summarizer: Arc<dyn Summarizer>,
     pub(super) judge: Option<Arc<dyn ImportanceJudge>>,
     pub(super) policy: ContextPolicy,
-    pub(super) context_window: Option<u64>,
+    pub(super) windows: Arc<ModelWindows>,
     pub(super) keep_recent: usize,
     pub(super) retention: Retention,
     pub(super) states: States,
@@ -70,7 +71,7 @@ impl SummarizingCompactionProvider {
             summarizer,
             judge: None,
             policy,
-            context_window,
+            windows: Arc::new(ModelWindows::new(context_window)),
             keep_recent: keep_recent.max(1),
             retention: Retention::default(),
             states: Arc::default(),
@@ -78,6 +79,12 @@ impl SummarizingCompactionProvider {
             observer: None,
             summaries_applied: AtomicU64::new(0),
         }
+    }
+
+    /// Judges each request by its own model's window, instead of one window for all of them.
+    pub fn with_model_windows(mut self, windows: Arc<ModelWindows>) -> Self {
+        self.windows = windows;
+        self
     }
 
     /// Attach telemetry for background judging, summary readiness and application.
@@ -136,11 +143,9 @@ impl SummarizingCompactionProvider {
     }
 
     fn pressured(&self, request: &ExecutionRequest) -> bool {
-        let Some(window) = self.context_window else {
-            return false;
-        };
         !matches!(
-            self.policy.evaluate(Some(window), estimate_tokens(request)),
+            self.policy
+                .evaluate(self.windows.of(request), estimate_tokens(request)),
             ContextDecision::Proceed { .. } | ContextDecision::Unavailable { .. }
         )
     }

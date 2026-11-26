@@ -106,6 +106,9 @@ pub struct SessionBuilder {
     /// The resolved model and window estimates are reported against — see
     /// [`trusted_model_window`](Self::trusted_model_window).
     trusted_model_window: Option<rusty_context::provider::TrustedModelWindow>,
+    /// The context windows requests are sized against — see
+    /// [`model_windows`](Self::model_windows).
+    model_windows: Arc<rusty_context::ModelWindows>,
     /// Session-level default execution params (model, max_tokens,
     /// temperature, reasoning, ...) applied immediately after the session
     /// starts — see [`execution_params`](Self::execution_params).
@@ -156,6 +159,7 @@ impl SessionBuilder {
             context_provider: None,
             context_factory: None,
             trusted_model_window: None,
+            model_windows: Arc::default(),
             execution_params: None,
             mcp_servers: Vec::new(),
             optional_mcp_servers: Default::default(),
@@ -267,7 +271,10 @@ impl SessionBuilder {
             self.context_provider,
             self.context_factory,
             observation_bindings.clone(),
-            self.trusted_model_window,
+            assembly::ContextWindows {
+                trusted: self.trusted_model_window,
+                by_model: self.model_windows,
+            },
         );
 
         let (event_tx, _) = broadcast::channel(256);

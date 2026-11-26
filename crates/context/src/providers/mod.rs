@@ -13,8 +13,9 @@ mod truncating;
 mod workspace_info;
 
 pub use chained::ChainedContextProvider;
-pub(crate) use policy_driven::estimate_tokens;
+pub(crate) use policy_driven::{estimate_tokens, fixed_chars, APPROX_CHARS_PER_TOKEN};
 pub use policy_driven::{CompactionRecord, PolicyDrivenCompactionProvider};
 pub use static_prompt::StaticSystemPromptProvider;
+pub(crate) use truncating::message_char_len;
 pub use truncating::TruncatingCompactionProvider;
 pub use workspace_info::WorkspaceInfoProvider;
