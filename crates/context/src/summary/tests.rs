@@ -556,3 +556,95 @@ mod observed {
         }
     }
 }
+
+/// Supervisor design, gap G3: after a summary the run still sees its task and
+/// its current plan, not only the summarizer's account of them.
+#[tokio::test]
+async fn an_anchored_summary_keeps_the_task_and_the_latest_plan() {
+    use rusty_protocol::ids::ToolCallId;
+    use rusty_protocol::tools::{ToolCall, ToolResultSummary};
+
+    let summarizer = Arc::new(FakeSummarizer {
+        seen: Mutex::default(),
+        fail: false,
+    });
+    let noop: Arc<dyn ContextProvider> = Arc::new(ChainedContextProvider::new(vec![]));
+    let fallback = Arc::new(
+        PolicyDrivenCompactionProvider::new(
+            noop,
+            ContextPolicy::default(),
+            Some(50_000),
+            1,
+            10_000,
+        )
+        .with_anchor_first_user_message(true),
+    );
+    let provider = SummarizingCompactionProvider::new(
+        Arc::new(StaticSystemPromptProvider::new("")),
+        fallback,
+        summarizer,
+        ContextPolicy::default(),
+        Some(50_000),
+        1,
+    )
+    .with_anchor_first_user_message(true);
+
+    let call = ToolCallId::new();
+    let mut history = vec![message(MessageRole::User, 20)];
+    history.push(AgentMessage {
+        id: MessageId::new(),
+        role: MessageRole::Assistant,
+        content: vec![ContentBlock::ToolUse {
+            call: ToolCall {
+                id: call,
+                name: "update_todos".into(),
+                arguments: serde_json::json!({"todos": [{"content": "wire the monitor", "status": "in_progress"}]}),
+            },
+        }],
+        created_at: Timestamp::now(),
+    });
+    history.push(AgentMessage {
+        id: MessageId::new(),
+        role: MessageRole::Tool,
+        content: vec![ContentBlock::ToolResult {
+            call_id: call,
+            result: ToolResultSummary {
+                has_error: false,
+                output_preview: "1 open".into(),
+            },
+        }],
+        created_at: Timestamp::now(),
+    });
+    history.extend(big_history());
+    let kept = |messages: &[AgentMessage]| {
+        let ids: Vec<_> = messages.iter().map(|m| m.id).collect();
+        (
+            ids.contains(&history[0].id),
+            ids.contains(&history[1].id),
+            ids.contains(&history[2].id),
+        )
+    };
+
+    let first = provider.assemble(request(history.clone()), &ws()).await;
+    assert_eq!(
+        kept(&first.messages),
+        (true, true, true),
+        "the cheap tiers keep them"
+    );
+    provider.wait_for_background().await;
+    let second = provider.assemble(request(history.clone()), &ws()).await;
+    assert_eq!(provider.summaries_applied(), 1);
+    assert_eq!(
+        kept(&second.messages),
+        (true, true, true),
+        "the summary keeps them"
+    );
+    assert!(second.messages.iter().any(|m| matches!(
+        &m.content[0],
+        ContentBlock::Text { text } if text.contains("SUMMARY")
+    )));
+}
+
+fn ws() -> FakeWorkspace {
+    FakeWorkspace::new()
+}

@@ -22,6 +22,7 @@ mod scope;
 pub(crate) mod snapshot;
 mod split;
 mod summary;
+mod supervision;
 mod task;
 mod walk;
 

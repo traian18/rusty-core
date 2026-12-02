@@ -95,6 +95,23 @@ impl Agent {
         self.build_request(run_id, false)
     }
 
+    /// The tools a normal turn offers, as the active profile describes them.
+    pub(super) fn offered_tools(&self) -> Vec<rusty_protocol::tools::ToolDescriptor> {
+        let profile = &self.state.behavior.profile;
+        self.capabilities
+            .tools
+            .enabled_descriptors()
+            .into_iter()
+            .filter(|descriptor| profile.allows_tool(&descriptor.name))
+            .map(|descriptor| {
+                let mut descriptor = descriptor.clone();
+                descriptor.description =
+                    profile.tool_description(&descriptor.name, &descriptor.description);
+                descriptor
+            })
+            .collect()
+    }
+
     /// `reissue` rebuilds the request for a turn already counted (resume
     /// after pause): it repeats that turn's injected context instead of
     /// consuming new pending context.
@@ -105,18 +122,7 @@ impl Agent {
         let tools = if final_turn {
             Vec::new()
         } else {
-            self.capabilities
-                .tools
-                .enabled_descriptors()
-                .into_iter()
-                .filter(|descriptor| profile.allows_tool(&descriptor.name))
-                .map(|descriptor| {
-                    let mut descriptor = descriptor.clone();
-                    descriptor.description =
-                        profile.tool_description(&descriptor.name, &descriptor.description);
-                    descriptor
-                })
-                .collect()
+            self.offered_tools()
         };
         // Remember what the agent was really offered, for `tool_offered`. A
         // forced final turn offers nothing and says nothing about the toolset.

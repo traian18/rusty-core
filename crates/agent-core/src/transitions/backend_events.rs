@@ -112,6 +112,8 @@ pub(super) fn completed(
     agent.state.backend_in_flight = false;
     agent.discard_trailing_empty_assistant_message();
     let is_tool_turn = result.finish_reason == "tool_use";
+    // Counted here, once per request: `UsageUpdate` may repeat a running total.
+    let mut effects = agent.monitor_request(&result.usage);
     agent.usage.records.push(UsageRecord {
         model_usage: result.usage,
         cost: result.cost,
@@ -121,18 +123,27 @@ pub(super) fn completed(
         result.finish_reason.as_str(),
         "max_tokens" | "length" | "max_output_tokens"
     ) {
-        return agent.fail(
+        effects.extend(agent.fail(
             "OUTPUT_LIMIT_REACHED",
             format!(
                 "The model stopped at its output token limit ({}); the response is incomplete.",
                 result.finish_reason
             ),
-        );
+        ));
+        return effects;
     }
     if is_tool_turn {
-        return agent.continue_after_tools();
+        effects.extend(agent.continue_after_tools());
+        return effects;
     }
-    agent.propose_completion(run_id, format!("Run completed: {}", result.finish_reason))
+    let (announced, not_done) = agent.monitor_final_answer();
+    effects.extend(announced);
+    let summary = format!("Run completed: {}", result.finish_reason);
+    match agent.supervise_final_answer(run_id, &summary, not_done) {
+        Some(supervised) => effects.extend(supervised),
+        None => effects.extend(agent.propose_completion(run_id, summary)),
+    }
+    effects
 }
 
 impl Agent {

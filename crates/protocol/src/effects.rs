@@ -160,10 +160,33 @@ pub enum AgentEffect {
     EvaluateCompletion {
         request: CompletionEvaluationRequest,
     },
-    /// Abandon any in-flight completion evaluation for `run_id`.
+    /// Abandon any in-flight completion evaluation for `run_id`, and any
+    /// supervisor advice for it.
     CancelEvaluation {
         run_id: RunId,
     },
+    /// Ask the run's own model for the supervisor's advice (see
+    /// [`AdviceRequest`]) and report back with `AgentCommand::AdviceReady`.
+    Advise {
+        request: AdviceRequest,
+    },
+}
+
+/// One supervisor review of a run.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdviceRequest {
+    pub run_id: RunId,
+    /// Increments per advice within a run; advice for an older one is ignored.
+    pub attempt: u32,
+    /// Whether the run waits for the advice (a decision point at a proposed
+    /// final answer) or goes on meanwhile (a counter signal).
+    pub blocking: bool,
+    /// The signal that asked for it, e.g. `final_not_done`.
+    pub signal: String,
+    /// The run's own next request (system prompt, history and tools, so the
+    /// provider's prompt cache applies) with the supervisor's question
+    /// appended to its tail.
+    pub execution: crate::backend::ExecutionRequest,
 }
 
 /// Evaluator checks for one completion attempt.

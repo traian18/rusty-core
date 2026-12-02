@@ -1,0 +1,14 @@
+[package]
+name = "rusty-supervision"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+description = "The run monitor: drift signals counted from an agent's tool calls, usage and answers, with no model calls."
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }

@@ -733,3 +733,41 @@ fn the_reviewer_decides_done_and_blocked_and_its_next_step_leads_the_next_pass()
     };
     assert_eq!(pass(&mut goal, files(&[], "c"), reviewed), Verdict::Done);
 }
+
+#[test]
+fn auto_mode_restarts_only_a_stalled_goal_and_only_twice() {
+    use rusty_goals::{JournalEntry, MAX_AUTO_RESTARTS};
+    let mut goal = Goal::new("g".into(), "tidy".into(), "t0".into());
+    let entry = |verdict| JournalEntry {
+        pass: 1,
+        at: "t1".into(),
+        verdict,
+        summary: String::new(),
+        agent_status: None,
+        next: None,
+        review: None,
+    };
+    goal.status = GoalStatus::Paused;
+    goal.journal.push(entry(Verdict::Blocked));
+    assert!(!goal.may_auto_restart(), "a blocker waits for the user");
+    goal.journal.push(entry(Verdict::NoProgress));
+    for restart in 1..=MAX_AUTO_RESTARTS {
+        assert!(goal.may_auto_restart());
+        goal.passes = 3;
+        goal.restart(format!("t{restart}"));
+        assert_eq!(
+            (goal.status, goal.passes, goal.restarts),
+            (GoalStatus::Running, 0, restart)
+        );
+        goal.status = GoalStatus::Paused;
+    }
+    assert!(!goal.may_auto_restart(), "out of restarts");
+    // Old goal files have no count.
+    let old: Goal = serde_json::from_value({
+        let mut value = serde_json::to_value(&goal).unwrap();
+        value.as_object_mut().unwrap().remove("restarts");
+        value
+    })
+    .unwrap();
+    assert_eq!(old.restarts, 0);
+}

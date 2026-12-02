@@ -54,6 +54,7 @@ impl AgentRunner {
             backend_tokens: HashMap::new(),
             tool_tokens: HashMap::new(),
             evaluation_tokens: HashMap::new(),
+            advice_tokens: HashMap::new(),
             final_result: None,
             supervision: None,
             session_store: None,

@@ -23,8 +23,8 @@ pub use definition::{
     Action, ArgMatch, BehaviorProfile, CallOutcome, ChildPolicy, Comparison, CompletionGate,
     Condition, DefinitionStatus, ErrorPolicy, EvaluatorSpec, ExecutionOverlay, GateCheck, Inject,
     InstructionMode, Instructions, Limits, NameMatch, OnExhausted, Placement, ProfileId,
-    ProfileRef, ReasoningEffortSetting, Rule, RuleEvent, SinceLastCall, ToolCount, ToolOverride,
-    ToolPermission, ToolScope, BEHAVIOR_SCHEMA_VERSION,
+    ProfileRef, ReasoningEffortSetting, Rule, RuleEvent, SinceLastCall, Supervision, ToolCount,
+    ToolOverride, ToolPermission, ToolScope, BEHAVIOR_SCHEMA_VERSION,
 };
 pub use registry::{ProfileRegistry, ProfileRegistryError, ProfileSource};
 pub use rules::{
@@ -32,8 +32,9 @@ pub use rules::{
     RuleStop, ToolDecision, ToolEvent,
 };
 pub use state::{
-    BehaviorRestoreError, BehaviorState, CallStreak, EnteredFrom, ExecutedCall, RunCounters,
-    TurnPlan, FINAL_TURN_GRACE, MAX_SWITCHES_PER_RUN,
+    AdviceState, BehaviorRestoreError, BehaviorState, CallStreak, EnteredFrom, ExecutedCall,
+    PendingAdvice, RunCounters, TurnPlan, ADVICE_COOLDOWN_CALLS, FINAL_TURN_GRACE,
+    MAX_ADVICE_PER_RUN, MAX_ADVICE_SENDBACKS, MAX_SWITCHES_PER_RUN,
 };
 
 /// JSON Schema of the profile document, for editors.

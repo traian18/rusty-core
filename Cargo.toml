@@ -36,6 +36,7 @@ members = [
     "crates/session-store",
     "crates/skills",
     "crates/specs",
+    "crates/supervision",
     "crates/tool-api",
     "crates/tool-code",
     "crates/tool-filesystem",

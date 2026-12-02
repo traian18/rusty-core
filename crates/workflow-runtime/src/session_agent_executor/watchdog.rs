@@ -4,7 +4,10 @@
 //!
 //! Layers:
 //! - [`Limits`]: when to nudge and when to stop, per signal.
-//! - [`Watchdog`]: the signals of one attempt, fed by every tool call.
+//! - [`Watchdog`]: the signals of one attempt, fed by every tool call. The
+//!   counting is the shared run monitor's (`rusty-supervision`), which chat
+//!   and goal runs use too; the watchdog adds the time limit, the refusals
+//!   after a stop and the hard stop.
 //! - [`WatchedRegistry`]: wraps the attempt's tools so every call reaches the
 //!   watchdog, and adds its note to the tool's result.
 //!
@@ -17,7 +20,6 @@
 //! the 2026-10-25 traces (healthy: at most 143 calls, 44 edits and 12 reads
 //! of one file, 6 failed edits, 2 failed checks in a row without progress).
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -26,6 +28,11 @@ use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 use rusty_runtime::traits::ToolRegistry;
+#[cfg(test)]
+use rusty_supervision::error_count;
+use rusty_supervision::{
+    output_text, Level, Limits as MonitorLimits, MonitorState, Threshold as MonitorThreshold,
+};
 
 /// The error code of an attempt the watchdog stopped.
 pub(crate) const WATCHDOG_STOPPED: &str = "watchdog_stopped";
@@ -82,6 +89,29 @@ impl Limits {
     }
 }
 
+impl Limits {
+    /// The shared run monitor's limits for this attempt: the same notes and
+    /// stops, and none of the chat-only signals or decision points.
+    fn monitor_limits(&self) -> MonitorLimits {
+        let level = |threshold: Threshold| {
+            let at = |value: u32| match value {
+                u32::MAX => MonitorThreshold::NEVER,
+                value => u64::from(value),
+            };
+            MonitorThreshold::stop(at(threshold.nudge), at(threshold.stop))
+        };
+        MonitorLimits {
+            tool_calls: level(self.tool_calls),
+            edits_of_one_file: level(self.edits_of_one_file),
+            reads_of_one_file: level(self.reads_of_one_file),
+            failed_edits: level(self.failed_edits),
+            checks_without_progress: level(self.checks_without_progress),
+            planner: self.planner,
+            ..MonitorLimits::attempt()
+        }
+    }
+}
+
 impl Default for Limits {
     fn default() -> Self {
         Self {
@@ -116,15 +146,8 @@ pub(crate) enum Verdict {
 
 #[derive(Default)]
 struct Signals {
-    calls: u32,
-    edits: HashMap<String, u32>,
-    reads: HashMap<String, u32>,
-    failed_edits: u32,
-    /// The fewest errors each check (by its arguments) has reported.
-    best_check_errors: HashMap<String, u32>,
-    checks_without_progress: u32,
-    /// Nudges already given, so each is given once.
-    nudged: Vec<String>,
+    /// The shared run monitor's counters (`rusty-supervision`).
+    monitor: MonitorState,
     stopped: Option<String>,
     refused: u32,
 }
@@ -132,6 +155,7 @@ struct Signals {
 /// The signals of one build attempt.
 pub(crate) struct Watchdog {
     limits: Limits,
+    monitor_limits: MonitorLimits,
     started: Instant,
     signals: Mutex<Signals>,
     hard_stop: CancellationToken,
@@ -140,6 +164,7 @@ pub(crate) struct Watchdog {
 impl Watchdog {
     pub(crate) fn new(limits: Limits) -> Arc<Self> {
         Arc::new(Self {
+            monitor_limits: limits.monitor_limits(),
             limits,
             started: Instant::now(),
             signals: Mutex::new(Signals::default()),
@@ -175,7 +200,9 @@ impl Watchdog {
         Some(stop_note(&reason))
     }
 
-    /// Records a finished call and says whether to nudge or stop.
+    /// Records a finished call and says whether to nudge or stop. A stop
+    /// wins over a nudge of the same call; of several nudges the first
+    /// (the call count, then the file's) is given.
     pub(crate) fn observe(
         &self,
         tool: &str,
@@ -184,143 +211,28 @@ impl Watchdog {
         output: &Value,
     ) -> Verdict {
         let mut signals = self.signals.lock().unwrap();
-        signals.calls += 1;
-        let path = file_argument(arguments);
-        let calls_note = if self.limits.planner {
-            format!("This planning step has made {} tool calls. You have read enough: write the plan now from what you know; the builder reads the details itself.", signals.calls)
-        } else {
-            format!("This attempt has made {} tool calls. Finish the task with fewer, larger steps: read whole files once and make each change in one edit.", signals.calls)
-        };
-        let mut found: Vec<(String, u32, Threshold, String)> = vec![(
-            "calls".into(),
-            signals.calls,
-            self.limits.tool_calls,
-            calls_note,
-        )];
-        match (tool, path) {
-            ("edit_file" | "write_file", Some(path)) => {
-                let count = bump(&mut signals.edits, &path);
-                found.push((format!("edits:{path}"), count, self.limits.edits_of_one_file, format!("You have edited {path} {count} times. Read the whole file once, decide the complete new content, and write it with one write_file instead of many small edits.")));
-                if failed {
-                    signals.failed_edits += 1;
-                    found.push(("failed_edits".into(), signals.failed_edits, self.limits.failed_edits, format!("{} edits did not apply. Re-read the whole file before editing; for a file under a few hundred lines, write its complete content with write_file.", signals.failed_edits)));
-                }
-            }
-            ("read_file", Some(path)) => {
-                let count = bump(&mut signals.reads, &path);
-                let note = if self.limits.planner {
-                    format!("You have read {path} {count} times. Use what you already read; the builder will read it again anyway.")
-                } else {
-                    format!("You have read {path} {count} times. Read it whole once (no line range) and work from that copy.")
-                };
-                found.push((
-                    format!("reads:{path}"),
-                    count,
-                    self.limits.reads_of_one_file,
-                    note,
-                ));
-            }
-            ("run_check", _) => {
-                if let Some(count) = check_progress(&mut signals, arguments, failed, output) {
-                    found.push(("checks".into(), count, self.limits.checks_without_progress, format!("The last {count} checks failed without fewer errors. Stop patching symptoms: re-read the errors, find their common cause, and fix that; if the task is larger than one change, finish a smaller part that compiles and say what remains.")));
-                }
-            }
-            _ => {}
-        }
-        // A stop wins over a nudge of the same call.
-        if let Some((key, count, _, message)) = found
-            .iter()
-            .find(|(_, count, threshold, _)| *count >= threshold.stop)
-        {
+        let found = signals.monitor.on_tool_result(
+            &self.monitor_limits,
+            tool,
+            arguments,
+            failed,
+            &output_text(output),
+        );
+        if let Some(signal) = found.iter().find(|signal| signal.level == Level::Stop) {
             let reason = format!(
-                "{} ({key} reached {count})",
-                message.split(". ").next().unwrap_or(message)
+                "{} ({} reached {})",
+                signal.message.split(". ").next().unwrap_or(&signal.message),
+                signal.key,
+                signal.value
             );
             signals.stopped = Some(reason.clone());
             return Verdict::Stop(reason);
         }
-        for (key, count, threshold, message) in found {
-            if count >= threshold.nudge && !signals.nudged.contains(&key) {
-                signals.nudged.push(key);
-                return Verdict::Nudge(message);
-            }
-        }
-        Verdict::Fine
+        found
+            .into_iter()
+            .find(|signal| signal.level == Level::Note)
+            .map_or(Verdict::Fine, |signal| Verdict::Nudge(signal.message))
     }
-}
-
-fn bump(counts: &mut HashMap<String, u32>, path: &str) -> u32 {
-    let count = counts.entry(path.to_owned()).or_default();
-    *count += 1;
-    *count
-}
-
-fn file_argument(arguments: &Value) -> Option<String> {
-    ["path", "file_path"]
-        .iter()
-        .find_map(|key| arguments.get(key).and_then(Value::as_str))
-        .map(|path| path.trim_start_matches("./").to_owned())
-}
-
-/// Counts failed checks that did not lower the error count. Each check
-/// (typecheck, a test file, the whole suite: told apart by the call's
-/// arguments) is compared only with itself, so a focused test's single
-/// failure never makes a typecheck's falling count look stuck. A passing
-/// check, or fewer errors than that check ever had, starts over; the first
-/// result of a check counts neither way. `None` when it passed.
-fn check_progress(
-    signals: &mut Signals,
-    arguments: &Value,
-    failed: bool,
-    output: &Value,
-) -> Option<u32> {
-    let check = arguments.to_string();
-    if !failed {
-        signals.best_check_errors.remove(&check);
-        signals.checks_without_progress = 0;
-        return None;
-    }
-    match (
-        error_count(&output_text(output)),
-        signals.best_check_errors.get(&check).copied(),
-    ) {
-        (Some(now), Some(best)) if now < best => {
-            signals.best_check_errors.insert(check, now);
-            signals.checks_without_progress = 0;
-        }
-        (Some(now), None) => {
-            signals.best_check_errors.insert(check, now);
-        }
-        _ => signals.checks_without_progress += 1,
-    }
-    Some(signals.checks_without_progress)
-}
-
-/// The text of a tool result: its strings with their real line breaks (a
-/// check's failure comes as `{"error": "..."}`, whose JSON form would escape
-/// them).
-fn output_text(output: &Value) -> String {
-    match output {
-        Value::String(text) => text.clone(),
-        Value::Array(items) => items.iter().map(output_text).collect::<Vec<_>>().join("\n"),
-        Value::Object(fields) => fields
-            .values()
-            .map(output_text)
-            .collect::<Vec<_>>()
-            .join("\n"),
-        other => other.to_string(),
-    }
-}
-
-/// The first "N errors" (or "N error") in a check's output.
-fn error_count(text: &str) -> Option<u32> {
-    let words: Vec<&str> = text.split_whitespace().collect();
-    words.windows(2).find_map(|pair| {
-        let word = pair[1].trim_end_matches(|c: char| !c.is_alphanumeric());
-        (word == "errors" || word == "error")
-            .then(|| pair[0].parse().ok())
-            .flatten()
-    })
 }
 
 fn stop_note(reason: &str) -> String {

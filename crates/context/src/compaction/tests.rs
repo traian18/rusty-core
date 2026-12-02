@@ -90,3 +90,60 @@ fn only_a_whole_stamp_line_counts() {
         None
     );
 }
+
+fn user(text: &str) -> AgentMessage {
+    AgentMessage {
+        id: MessageId::new(),
+        role: MessageRole::User,
+        content: vec![ContentBlock::Text {
+            text: text.to_string(),
+        }],
+        created_at: Timestamp::now(),
+    }
+}
+
+fn names(messages: &[AgentMessage]) -> Vec<String> {
+    messages
+        .iter()
+        .map(|m| match &m.content[0] {
+            ContentBlock::ToolUse { call } => call.name.clone(),
+            ContentBlock::ToolResult { .. } => "result".into(),
+            ContentBlock::Text { text } => text.clone(),
+            _ => "?".into(),
+        })
+        .collect()
+}
+
+#[test]
+fn an_anchored_task_keeps_its_latest_plan_through_a_drop() {
+    let mut messages = vec![user("the task")];
+    messages.extend(tool_pair("update_todos", "old plan"));
+    messages.extend(tool_pair("read_file", "a"));
+    messages.extend(tool_pair("update_todos", "current plan"));
+    for _ in 0..4 {
+        messages.extend(tool_pair("read_file", "b"));
+    }
+    let retention = Retention {
+        anchor_first_user: true,
+        ..Retention::default()
+    };
+    let dropped = drop_prefix(&mut messages, 2, &retention, truncation_note);
+    assert_eq!(dropped, 10);
+    let kept = names(&messages);
+    assert_eq!(kept[0], "the task");
+    assert!(kept[1].starts_with("[earlier conversation truncated"));
+    assert_eq!(&kept[2..4], ["update_todos", "result"]);
+    assert_eq!(output_of(&messages[3]), "current plan");
+    assert_eq!(&kept[4..], ["read_file", "result"]);
+}
+
+#[test]
+fn without_an_anchor_the_plan_may_be_dropped() {
+    let mut messages = Vec::new();
+    messages.extend(tool_pair("update_todos", "plan"));
+    for _ in 0..3 {
+        messages.extend(tool_pair("read_file", "b"));
+    }
+    drop_prefix(&mut messages, 2, &Retention::default(), truncation_note);
+    assert!(names(&messages).iter().all(|name| name != "update_todos"));
+}

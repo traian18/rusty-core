@@ -16,6 +16,7 @@ rusty-runtime = { path = "../runtime" }
 rusty-session-store = { path = "../session-store", default-features = false }
 rusty-workspace = { path = "../workspace" }
 rusty-tool-api = { path = "../tool-api" }
+rusty-supervision = { path = "../supervision" }
 tokio = { workspace = true, features = ["sync", "rt", "macros", "time", "process", "io-util"] }
 tokio-util = { workspace = true }
 async-trait = { workspace = true }

@@ -62,8 +62,24 @@ pub struct BehaviorProfile {
     pub completion_gate: Option<CompletionGate>,
     #[serde(default)]
     pub children: ChildPolicy,
+    /// The run monitor: drift signals counted from tool calls, usage and
+    /// answers. Off unless a profile turns it on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supervision: Option<Supervision>,
     #[serde(default)]
     pub metadata: Value,
+}
+
+/// A profile's run monitor settings.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Supervision {
+    /// Counts the run's signals: notes on tool results at the note level,
+    /// and `SupervisionSignal` events for the host's supervisor at every
+    /// level, including the decision points (a dropped plan, a final answer
+    /// that is not done). Workflow build attempts keep their own watchdog.
+    #[serde(default)]
+    pub monitor: bool,
 }
 
 fn inherit_tools() -> ToolScope {

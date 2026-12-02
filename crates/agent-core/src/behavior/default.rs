@@ -34,6 +34,7 @@ pub fn default_profile_definition() -> BehaviorProfile {
         rules: Vec::new(),
         completion_gate: None,
         children: ChildPolicy::Inherit,
+        supervision: None,
         metadata: Value::Null,
     }
 }

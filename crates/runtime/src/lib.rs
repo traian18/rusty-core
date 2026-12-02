@@ -29,6 +29,7 @@ pub mod session_client;
 pub mod session_manager;
 pub mod session_runtime;
 pub mod spawn_tool;
+mod supervisor;
 pub mod traits;
 pub mod workspace;
 

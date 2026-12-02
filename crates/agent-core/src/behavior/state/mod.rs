@@ -83,6 +83,13 @@ pub struct RunCounters {
     /// the other counters) and bounded by [`MAX_SWITCHES_PER_RUN`].
     #[serde(default)]
     pub switches: u32,
+    /// The run monitor's counters (see `BehaviorProfile::supervision`).
+    /// Carried across switches: a new profile does not make old drift new.
+    #[serde(default, skip_serializing_if = "is_default_monitor")]
+    pub monitor: rusty_supervision::MonitorState,
+    /// The supervisor's advice for this run (see `transitions::advice`).
+    #[serde(default, skip_serializing_if = "advice::is_default_advice")]
+    pub advice: AdviceState,
     /// The previous profile's id while `ProfileEntered` rules evaluate.
     #[serde(skip)]
     pub entered_from: Option<String>,
@@ -96,6 +103,10 @@ pub struct ExecutedCall {
     /// counts as a success; omitted when false so that state is unchanged.
     #[serde(default, skip_serializing_if = "is_false")]
     pub failed: bool,
+}
+
+fn is_default_monitor(state: &rusty_supervision::MonitorState) -> bool {
+    *state == rusty_supervision::MonitorState::default()
 }
 
 fn is_false(value: &bool) -> bool {
@@ -165,6 +176,8 @@ impl BehaviorState {
             .with_library(library)
             .with_commands_trusted(self.commands_trusted);
         next.run.switches = self.run.switches + 1;
+        next.run.monitor = self.run.monitor.clone();
+        next.run.advice = self.run.advice.clone();
         next.entered_from = Some(EnteredFrom {
             profile: self.reference(),
             name: self.profile.profile.name.clone(),
@@ -201,7 +214,12 @@ pub struct EnteredFrom {
     pub name: String,
 }
 
+mod advice;
 mod stored;
 mod turns;
+
+pub use advice::{
+    AdviceState, PendingAdvice, ADVICE_COOLDOWN_CALLS, MAX_ADVICE_PER_RUN, MAX_ADVICE_SENDBACKS,
+};
 
 pub use stored::BehaviorRestoreError;

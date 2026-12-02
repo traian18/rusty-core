@@ -24,7 +24,7 @@ mod prompt;
 
 pub use contract::{
     Budget, Goal, GoalStatus, JournalEntry, PlanStep, Review, ReviewVerdict, StepStatus, Targets,
-    Verdict, GOAL_SCHEMA_VERSION,
+    Verdict, GOAL_SCHEMA_VERSION, MAX_AUTO_RESTARTS,
 };
 pub use decision::{decide, record, Decision, PassReport};
 pub use measurement::{

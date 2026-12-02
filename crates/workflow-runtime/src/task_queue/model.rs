@@ -77,6 +77,10 @@ pub(super) struct Progress {
     /// so a task is judged only by the errors its build added.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(super) check_errors: BTreeMap<String, checks::CheckErrors>,
+    /// Builds per task that ended unfinished (stopped, checkpoint,
+    /// needs_repair), for the supervisor's repeated-attempt decision point.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) unfinished_builds: BTreeMap<String, u64>,
 }
 
 /// Marks a failure reason that is the step planner's design gap, not a failed build.

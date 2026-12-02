@@ -4,6 +4,7 @@
 //! each operation lives in its own module (`run_start`, `tool_request`, `completion`, ...).
 //! Backend-event handling is in `backend` and `backend_events`.
 
+mod advice;
 mod assistant_text;
 mod backend_events;
 mod behavior_profile;
@@ -13,6 +14,7 @@ mod control;
 mod ids;
 mod lifecycle;
 mod run_start;
+mod supervision;
 mod tool_request;
 mod tool_result;
 mod turn;
@@ -61,6 +63,12 @@ impl Agent {
                 verdicts,
                 usage,
             } => self.completion_evaluated(run_id, attempt, verdicts, usage),
+            AgentCommand::AdviceReady {
+                run_id,
+                attempt,
+                advice,
+                usage,
+            } => self.advice_ready(run_id, attempt, advice, usage),
         }
     }
 }

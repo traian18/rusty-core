@@ -39,6 +39,7 @@ impl Queue<'_> {
         let built = match self.build_task(&child, task).await? {
             Built::Replied(reply) => reply,
             Built::Stopped(reason) => {
+                self.note_unfinished_build(task, &format!("stopped: {reason}"));
                 self.progress.current =
                     Some(json!({"task_id": task.id, "stopped": reason, "repair": repair}));
                 return Ok(Attempt::Stop(Ended::Stopped(reason)));
@@ -49,6 +50,8 @@ impl Queue<'_> {
         self.record_build(task, &built, &status, &before, repair)
             .await?;
         if status == "checkpoint" || status == "needs_repair" {
+            let summary = built["summary"].as_str().unwrap_or("no summary");
+            self.note_unfinished_build(task, &format!("status {status}: {summary}"));
             // A stuck step of a split names what blocks it: plan the rest again instead of
             // building the same step text.
             if status == "checkpoint" {
@@ -123,6 +126,7 @@ impl Queue<'_> {
         let task = job.task;
         let accepted = review_complete(task, &reviewed);
         if accepted {
+            self.forget_unfinished_builds(task);
             self.record_acceptance(job, built, &reviewed, results).await;
         }
         self.checkpoint().await?;

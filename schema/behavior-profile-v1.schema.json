@@ -99,6 +99,17 @@
         }
       ]
     },
+    "supervision": {
+      "description": "The run monitor: drift signals counted from tool calls, usage and answers. Off unless a profile turns it on.",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/Supervision"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "tool_overrides": {
       "default": {},
       "type": "object",
@@ -1227,6 +1238,18 @@
               "$ref": "#/definitions/CallOutcome"
             }
           ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Supervision": {
+      "description": "A profile's run monitor settings.",
+      "type": "object",
+      "properties": {
+        "monitor": {
+          "description": "Counts the run's signals: notes on tool results at the note level, and `SupervisionSignal` events for the host's supervisor at every level, including the decision points (a dropped plan, a final answer that is not done). Workflow build attempts keep their own watchdog.",
+          "default": false,
+          "type": "boolean"
         }
       },
       "additionalProperties": false

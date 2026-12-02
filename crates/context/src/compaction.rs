@@ -46,9 +46,16 @@ fn is_elision_stub(output: &str) -> bool {
 #[derive(Debug, Clone, Default)]
 pub struct Retention {
     pub pinned: HashSet<MessageId>,
-    /// Also keep the first user message (normally the original task).
+    /// Also keep the first user message (normally the original task) and
+    /// the latest `update_todos` call (the current plan), so a long run still
+    /// sees what it was asked and which steps are open after its history is
+    /// compacted. Runs that lose the goal after compaction are a reported
+    /// failure of long agent runs (supervisor design, gap G3).
     pub anchor_first_user: bool,
 }
+
+/// The tool whose latest call is the run's current plan.
+const PLAN_TOOL: &str = "update_todos";
 
 impl Retention {
     pub(crate) fn is_protected(&self, messages: &[AgentMessage], index: usize) -> bool {
@@ -168,9 +175,25 @@ pub fn drop_prefix(
 /// The messages kept before pairing: the last `keep` and every protected one.
 fn initially_kept(messages: &[AgentMessage], keep: usize, retention: &Retention) -> Vec<bool> {
     let len = messages.len();
+    let plan = retention
+        .anchor_first_user
+        .then(|| latest_plan(messages))
+        .flatten();
     (0..len)
-        .map(|index| index >= len - keep || retention.is_protected(messages, index))
+        .map(|index| {
+            index >= len - keep || Some(index) == plan || retention.is_protected(messages, index)
+        })
         .collect()
+}
+
+/// The index of the message with the latest `update_todos` call.
+fn latest_plan(messages: &[AgentMessage]) -> Option<usize> {
+    messages.iter().rposition(|message| {
+        message
+            .content
+            .iter()
+            .any(|block| matches!(block, ContentBlock::ToolUse { call } if call.name == PLAN_TOOL))
+    })
 }
 
 /// Keeps both halves of every tool call that has one half kept, until the set is stable.

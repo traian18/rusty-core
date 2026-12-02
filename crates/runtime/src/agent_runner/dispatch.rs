@@ -56,6 +56,7 @@ impl AgentRunner {
             }
             AgentEffect::Persist { mutation } => self.persist(mutation).await,
             AgentEffect::EvaluateCompletion { request } => self.evaluate_completion(request),
+            AgentEffect::Advise { request } => self.advise(request),
             cancel @ (AgentEffect::CancelBackend { .. }
             | AgentEffect::CancelTool { .. }
             | AgentEffect::CancelChild { .. }
@@ -72,7 +73,8 @@ impl AgentRunner {
             }
             AgentEffect::CancelTool { call_id } => self.cancel_tool(call_id),
             AgentEffect::CancelEvaluation { run_id } => {
-                cancel_token(&mut self.evaluation_tokens, &run_id)
+                cancel_token(&mut self.evaluation_tokens, &run_id);
+                cancel_token(&mut self.advice_tokens, &run_id);
             }
             AgentEffect::CancelChild { agent_id } => self.cancel_child(agent_id).await,
             _ => unreachable!("dispatch_effect routes only cancel effects here"),

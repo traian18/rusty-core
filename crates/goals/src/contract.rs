@@ -58,6 +58,17 @@ pub struct Goal {
     /// Why the goal stopped, when it did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// Times the goal was restarted from its checkpoint after it stalled (Auto mode does it
+    /// without asking, up to [`MAX_AUTO_RESTARTS`]).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub restarts: u32,
+}
+
+/// Restarts Auto mode may make of one goal before a stall pauses it for the user.
+pub const MAX_AUTO_RESTARTS: u32 = 2;
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
 
 const fn default_true() -> bool {
@@ -87,6 +98,7 @@ impl Goal {
             plan: Vec::new(),
             journal: Vec::new(),
             reason: None,
+            restarts: 0,
         }
     }
 
@@ -120,6 +132,20 @@ impl Goal {
         self.stalled = 0;
         self.reason = None;
         self.updated_at = now;
+    }
+
+    /// Whether Auto mode may restart this goal from its checkpoint: it paused because the
+    /// passes stalled (not on a blocker, its budget or the user), and restarts are left.
+    pub fn may_auto_restart(&self) -> bool {
+        self.status == GoalStatus::Paused
+            && self.journal.last().map(|entry| entry.verdict) == Some(Verdict::NoProgress)
+            && self.restarts < MAX_AUTO_RESTARTS
+    }
+
+    /// Runs again from the checkpoint (the caller puts the workspace back): a fresh pass budget.
+    pub fn restart(&mut self, now: String) {
+        self.resume(now);
+        self.restarts += 1;
     }
 }
 

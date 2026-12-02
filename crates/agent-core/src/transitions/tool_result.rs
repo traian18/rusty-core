@@ -82,6 +82,9 @@ impl Agent {
         } else {
             None
         };
+        if executed {
+            self.monitor_tool_result(&call, has_error, &mut preview, &mut effects);
+        }
         self.append_pending_notes(call_id, &mut preview);
         self.usage.tool_calls = self.usage.tool_calls.saturating_add(1);
         self.push_tool_result_message(call_id, has_error, &preview);
@@ -94,6 +97,9 @@ impl Agent {
                 },
             },
         });
+        if let Some(run_id) = self.state.active_run {
+            effects.extend(self.start_wanted_advice(run_id));
+        }
         effects.extend(self.next_after_result(stop));
         effects
     }

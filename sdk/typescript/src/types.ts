@@ -232,7 +232,34 @@ export type AgentEvent =
       };
     }
   /** The agent's behavior profile changed (`id@revision`). */
-  | { ProfileChanged: { from: string; to: string } };
+  | { ProfileChanged: { from: string; to: string } }
+  /** The run monitor saw a signal reach a level: a counter (calls, failed
+   * edits, tokens since the last edit, ...) or a decision point (a dropped
+   * plan, a final answer that is not done). */
+  | {
+      SupervisionSignal: {
+        /** e.g. `failed_edits`, `todos_cancelled`. */
+        signal: string;
+        /** What was counted, e.g. `reads:src/a.ts`. */
+        key: string;
+        value: number;
+        level: "note" | "advise" | "stop";
+        /** The note on the tool result, or for a decision point a description for the supervisor. */
+        message: string;
+        decision_point: boolean;
+      };
+    }
+  /** The supervisor (the run's own model, asked a review question on the
+   * run's own request) answered. `steer` and `replan` reach the run as a
+   * message; a blocking review held a final answer meanwhile. */
+  | {
+      SupervisorAdvised: {
+        signal: string;
+        verdict: "on_track" | "steer" | "replan" | "decide" | "blocked" | "error";
+        message: string;
+        blocking: boolean;
+      };
+    };
 
 export interface AgentEventEnvelope {
   event_id: EventId;

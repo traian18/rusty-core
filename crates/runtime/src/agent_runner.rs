@@ -4,6 +4,7 @@
 //! `backend_run` and `tool_run`, child agents in `children`, and event
 //! publication in `publishing`.
 
+mod advice;
 mod backend_request;
 mod backend_run;
 mod children;
@@ -111,6 +112,8 @@ pub struct AgentRunner {
     tool_tokens: HashMap<ToolCallId, CancellationToken>,
     /// In-flight completion-gate evaluations, by run.
     evaluation_tokens: HashMap<RunId, CancellationToken>,
+    /// In-flight supervisor advice, by run.
+    advice_tokens: HashMap<RunId, CancellationToken>,
     /// Outcome of the most recently completed `FinishRun` effect, retrieved
     /// via [`Self::take_final_result`].
     ///

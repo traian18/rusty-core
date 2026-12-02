@@ -66,7 +66,9 @@ pub(super) fn apply_event(
         | AgentEvent::ToolCallDenied { .. }
         | AgentEvent::CompletionGateEvaluated { .. }
         | AgentEvent::ModelRequestPrepared { .. }
-        | AgentEvent::ProfileChanged { .. } => {}
+        | AgentEvent::ProfileChanged { .. }
+        | AgentEvent::SupervisionSignal { .. }
+        | AgentEvent::SupervisorAdvised { .. } => {}
     }
     Ok(())
 }

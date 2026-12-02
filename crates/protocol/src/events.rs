@@ -375,6 +375,35 @@ pub enum AgentEvent {
         /// New profile, as `id@revision`.
         to: String,
     },
+
+    /// The run monitor (`rusty-supervision`) saw a signal reach a level:
+    /// a counter (calls, failed edits, tokens since the last edit, ...) or a
+    /// decision point (a dropped plan, a final answer that is not done).
+    SupervisionSignal {
+        /// The signal, e.g. `failed_edits` or `todos_cancelled`.
+        signal: String,
+        /// What was counted, e.g. `reads:src/a.ts`.
+        key: String,
+        value: u64,
+        /// `note`, `advise` or `stop`.
+        level: String,
+        /// For a counter, the note added to the tool result; for a decision
+        /// point, a description for the supervisor (the model never sees it).
+        message: String,
+        decision_point: bool,
+    },
+
+    /// The supervisor reviewed the run. `steer`, `replan` and `blocked`
+    /// advice is shown in the chat as the supervisor's message.
+    SupervisorAdvised {
+        /// The signal that asked for the review.
+        signal: String,
+        /// `on_track`, `steer`, `replan`, `blocked` or `error`.
+        verdict: String,
+        message: String,
+        /// The run waited for it (a decision point at a final answer).
+        blocking: bool,
+    },
 }
 
 // ---------------------------------------------------------------------------

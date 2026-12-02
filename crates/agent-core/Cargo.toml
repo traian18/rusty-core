@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 rusty-protocol = { path = "../protocol" }
+rusty-supervision = { path = "../supervision" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

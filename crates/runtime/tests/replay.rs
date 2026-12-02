@@ -209,6 +209,7 @@ fn effect_variant_name(effect: &AgentEffect) -> &'static str {
         AgentEffect::FinishRun { .. } => "FinishRun",
         AgentEffect::EvaluateCompletion { .. } => "EvaluateCompletion",
         AgentEffect::CancelEvaluation { .. } => "CancelEvaluation",
+        AgentEffect::Advise { .. } => "Advise",
     }
 }
 
@@ -241,6 +242,8 @@ fn event_variant_name(event: &AgentEvent) -> &'static str {
         AgentEvent::ContextInjected { .. } => "ContextInjected",
         AgentEvent::ToolCallDenied { .. } => "ToolCallDenied",
         AgentEvent::ProfileChanged { .. } => "ProfileChanged",
+        AgentEvent::SupervisionSignal { .. } => "SupervisionSignal",
+        AgentEvent::SupervisorAdvised { .. } => "SupervisorAdvised",
         AgentEvent::CompletionGateEvaluated { .. } => "CompletionGateEvaluated",
         AgentEvent::ModelRequestPrepared { .. } => "ModelRequestPrepared",
     }
@@ -318,7 +321,9 @@ fn event_matches_pattern(event: &AgentEvent, pattern: &EventPattern) -> bool {
         | AgentEvent::ToolCallDenied { .. }
         | AgentEvent::CompletionGateEvaluated { .. }
         | AgentEvent::ModelRequestPrepared { .. }
-        | AgentEvent::ProfileChanged { .. } => true,
+        | AgentEvent::ProfileChanged { .. }
+        | AgentEvent::SupervisionSignal { .. }
+        | AgentEvent::SupervisorAdvised { .. } => true,
     }
 }
 

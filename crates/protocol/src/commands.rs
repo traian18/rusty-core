@@ -292,6 +292,57 @@ pub enum AgentCommand {
         #[serde(default)]
         usage: Vec<crate::usage::UsageRecord>,
     },
+
+    /// The supervisor's advice for an `Advise` effect.
+    AdviceReady {
+        run_id: crate::ids::RunId,
+        attempt: u32,
+        advice: Advice,
+        /// The advice request's usage, counted as the agent's.
+        #[serde(default)]
+        usage: Option<crate::usage::UsageRecord>,
+    },
+}
+
+/// What the supervisor advises.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AdviceVerdict {
+    /// The run is fine: nothing to say.
+    OnTrack,
+    /// The run drifted or is about to give up early: tell it what to do next.
+    Steer,
+    /// The plan no longer fits: rewrite the todo list, then go on.
+    Replan,
+    /// The run cannot go on without the user (or a restart).
+    Blocked,
+    /// Auto mode only: the run waits on a choice the user would make, and the
+    /// supervisor made it. The run goes on with it and records it.
+    Decide,
+    /// No usable advice (the request failed or the reply was unreadable).
+    Error,
+}
+
+impl AdviceVerdict {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::OnTrack => "on_track",
+            Self::Steer => "steer",
+            Self::Replan => "replan",
+            Self::Blocked => "blocked",
+            Self::Decide => "decide",
+            Self::Error => "error",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Advice {
+    pub verdict: AdviceVerdict,
+    /// For `steer`/`replan`, what the run is told; for `decide`, the decision
+    /// and its reason; for `blocked`, why; for
+    /// `error`, what went wrong.
+    pub message: String,
 }
 
 /// The result of one completion-gate evaluator check.
