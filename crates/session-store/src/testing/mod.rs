@@ -1,4 +1,4 @@
-//! Test doubles for anything that needs a [`SessionStore`], exported for embedding crates.
+//! Test doubles for anything that needs a [`SessionStore`](crate::store::SessionStore), exported for embedding crates.
 //!
 //! - [`MemoryStore`] is an in-memory store with the same contract as the real ones (duplicate
 //!   sequences rejected, snapshots replaced, reads cut off at the snapshot) plus scripted append

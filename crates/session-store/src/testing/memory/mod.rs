@@ -6,7 +6,7 @@ use rusty_protocol::ids::{SessionId, Timestamp};
 
 use crate::store::{DurableSessionEvent, DurableSessionSnapshot};
 
-/// A fully in-memory [`SessionStore`] with configurable append failures.
+/// A fully in-memory [`SessionStore`](crate::store::SessionStore) with configurable append failures.
 pub struct MemoryStore {
     fail_appends: Mutex<bool>,
     fail_snapshots: Mutex<bool>,
