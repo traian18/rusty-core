@@ -68,6 +68,14 @@ impl SessionRuntime {
                 if self.cancellation.is_cancelled() {
                     return Err(SessionError::Cancelled);
                 }
+                // The catalog applies when the run starts, so one sent while
+                // another run is active waits for this run (C8).
+                if let Some(approaches) = self.approaches_command().await {
+                    self.root_agent_tx
+                        .send(approaches)
+                        .await
+                        .map_err(|_| SessionError::ChannelClosed)?;
+                }
                 // Optimistically transition to Running so that state_snapshot
                 // reflects the session as active immediately.
                 let mut state = self.state.lock_or_recover();

@@ -121,6 +121,7 @@ impl ToolExecutor for GraphTool {
                 call_id: self.name.into(),
                 output: structured_error(CallGraphError::Cancelled),
                 is_error: true,
+                hints: Vec::new(),
             });
         }
         let result = match self.name {
@@ -136,11 +137,13 @@ impl ToolExecutor for GraphTool {
                 call_id: self.name.into(),
                 output: self.envelope(output),
                 is_error: false,
+                hints: Vec::new(),
             }),
             Err(error) => Ok(ToolResult {
                 call_id: self.name.into(),
                 output: structured_error(error),
                 is_error: true,
+                hints: Vec::new(),
             }),
         }
     }

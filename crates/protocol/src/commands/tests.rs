@@ -62,6 +62,7 @@ fn tool_completed_roundtrip() {
             call_id: ToolCallId::new(),
             output: serde_json::json!({"key": "value"}),
             is_error: false,
+            hints: Vec::new(),
         },
     };
 

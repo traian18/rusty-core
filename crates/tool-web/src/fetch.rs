@@ -96,6 +96,7 @@ impl ToolExecutor for FetchTool {
                 call_id: "web.fetch".to_string(),
                 output: json!({ "content_type": content_type, "content": body }),
                 is_error: false,
+                hints: Vec::new(),
             }),
             Ok(FetchOutcome::Redirected { location }) => Ok(ToolResult {
                 call_id: "web.fetch".to_string(),
@@ -103,11 +104,13 @@ impl ToolExecutor for FetchTool {
                     "error": format!("redirected to {location}; not followed automatically")
                 }),
                 is_error: true,
+                hints: Vec::new(),
             }),
             Err(message) => Ok(ToolResult {
                 call_id: "web.fetch".to_string(),
                 output: json!({ "error": message }),
                 is_error: true,
+                hints: Vec::new(),
             }),
         }
     }

@@ -245,6 +245,7 @@ impl HooksImport {
         (!self.checks.is_empty()).then_some(rusty_agent_core::behavior::CompletionGate {
             checks: self.checks,
             max_continuations,
+            progress_continuations: 0,
             on_exhausted: None,
         })
     }

@@ -75,6 +75,13 @@ pub struct RunCounters {
     /// Times the gate sent a rejection back and the run continued.
     #[serde(default)]
     pub gate_continuations: u32,
+    /// Successful file changes (edit or write tools) in this run: the
+    /// gate's measure of progress (see `CompletionGate::progress_continuations`).
+    #[serde(default)]
+    pub edits: u32,
+    /// `edits` when the gate last sent an answer back.
+    #[serde(default)]
+    pub edits_at_send_back: u32,
     /// The status line of the latest proposed final answer (see
     /// `Condition::FinalStatus`); empty when it had none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -90,6 +97,9 @@ pub struct RunCounters {
     /// The supervisor's advice for this run (see `transitions::advice`).
     #[serde(default, skip_serializing_if = "advice::is_default_advice")]
     pub advice: AdviceState,
+    /// The approach guides of this run (see `transitions::approaches`).
+    #[serde(default, skip_serializing_if = "approaches::is_default_ledger")]
+    pub approaches: ApproachLedger,
     /// The previous profile's id while `ProfileEntered` rules evaluate.
     #[serde(skip)]
     pub entered_from: Option<String>,
@@ -178,6 +188,7 @@ impl BehaviorState {
         next.run.switches = self.run.switches + 1;
         next.run.monitor = self.run.monitor.clone();
         next.run.advice = self.run.advice.clone();
+        next.run.approaches = self.run.approaches.clone();
         next.entered_from = Some(EnteredFrom {
             profile: self.reference(),
             name: self.profile.profile.name.clone(),
@@ -215,6 +226,7 @@ pub struct EnteredFrom {
 }
 
 mod advice;
+mod approaches;
 mod stored;
 mod turns;
 
@@ -222,4 +234,5 @@ pub use advice::{
     AdviceState, PendingAdvice, ADVICE_COOLDOWN_CALLS, MAX_ADVICE_PER_RUN, MAX_ADVICE_SENDBACKS,
 };
 
+pub use approaches::{ApproachLedger, DeliveredGuide};
 pub use stored::BehaviorRestoreError;

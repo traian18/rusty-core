@@ -153,6 +153,7 @@ fn complete(agent: &mut Agent, call_id: ToolCallId, output: Value) {
             call_id,
             output,
             is_error: false,
+            hints: Vec::new(),
         },
     });
 }

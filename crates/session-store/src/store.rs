@@ -380,12 +380,53 @@ pub fn is_durable(event: &AgentEvent) -> bool {
             | AgentEvent::Completed { .. }
             | AgentEvent::StateChanged { .. }
             | AgentEvent::RunStarted { .. }
+            // Guide deliveries and their outcomes stay in history, so a
+            // reopened run shows them as they happened (C30, C31).
+            | AgentEvent::ApproachGuideDelivered { .. }
+            | AgentEvent::ApproachGuideOutcome { .. }
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn guide_deliveries_and_outcomes_are_durable() {
+        use rusty_protocol::approaches::{
+            ApproachSource, DeliveryTrigger, RunOutcomeKind, WithheldReason,
+        };
+        assert!(is_durable(&AgentEvent::ApproachGuideDelivered {
+            id: "debug-failing-check".into(),
+            version: 2,
+            source: ApproachSource::Bundled,
+            trigger: DeliveryTrigger::Signal,
+            detail: "checks_without_progress".into(),
+            tokens: 500,
+            condensed: false,
+            text: "[approach guide: debug-failing-check v2, because: checks_without_progress]"
+                .into(),
+        }));
+        assert!(is_durable(&AgentEvent::ApproachGuideOutcome {
+            id: "debug-failing-check".into(),
+            version: 2,
+            hash: "abc".into(),
+            trigger: DeliveryTrigger::Signal,
+            model: Some("small".into()),
+            outcome: RunOutcomeKind::Passed,
+            failed_checks_after: 1,
+            signals_after: 0,
+        }));
+        assert!(!is_durable(&AgentEvent::ApproachGuideWithheld {
+            id: "debug-failing-check".into(),
+            trigger: DeliveryTrigger::Signal,
+            reason: WithheldReason::Budget,
+        }));
+        assert!(!is_durable(&AgentEvent::ApproachCatalogReady {
+            guides: 8,
+            problems: Vec::new(),
+        }));
+    }
 
     #[test]
     fn partial_text_is_ephemeral() {

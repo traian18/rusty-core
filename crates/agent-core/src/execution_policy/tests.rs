@@ -254,3 +254,77 @@ fn workflow_catalog_is_a_read_in_every_mode() {
     policy.mode = ExecutionMode::Execute;
     assert!(allows_tool(&policy, "workflow_catalog"));
 }
+
+#[test]
+fn investigation_needs_its_own_grant_in_every_mode() {
+    let mut policy = ExecutionPolicy {
+        mode: ExecutionMode::Plan,
+        enabled_tools: vec!["read_file".into(), "write_file".into()],
+        allowed_mcp_servers: vec![],
+    };
+    assert!(!allows_tool(&policy, "investigation"));
+    policy.enabled_tools.push("investigation".into());
+    assert!(allows_tool(&policy, "investigation"));
+    policy.mode = ExecutionMode::Execute;
+    assert!(allows_tool(&policy, "investigation"));
+}
+
+#[test]
+fn the_debugger_needs_its_grant_and_command_execution() {
+    let mut policy = ExecutionPolicy {
+        mode: ExecutionMode::Execute,
+        enabled_tools: vec![
+            "read_file".into(),
+            "write_file".into(),
+            "web_search".into(),
+            "run_command".into(),
+        ],
+        allowed_mcp_servers: vec![],
+    };
+    assert!(!allows_tool(&policy, "debug_start"));
+    policy.enabled_tools.push("debug".into());
+    assert!(allows_tool(&policy, "debug_start") && allows_tool(&policy, "debug"));
+    policy.mode = ExecutionMode::Plan;
+    assert!(!allows_tool(&policy, "debug_start") && !allows_tool(&policy, "debug"));
+    policy.mode = ExecutionMode::Execute;
+    policy.enabled_tools.retain(|tool| tool != "run_command");
+    assert!(!allows_tool(&policy, "debug"));
+}
+
+#[test]
+fn the_tracer_needs_its_grant_and_command_execution() {
+    let mut policy = ExecutionPolicy {
+        mode: ExecutionMode::Execute,
+        enabled_tools: vec![
+            "read_file".into(),
+            "write_file".into(),
+            "web_search".into(),
+            "run_command".into(),
+            "debug".into(),
+        ],
+        allowed_mcp_servers: vec![],
+    };
+    assert!(
+        !allows_tool(&policy, "trace_start"),
+        "the debugger's grant is not the tracer's"
+    );
+    policy.enabled_tools.push("trace".into());
+    assert!(allows_tool(&policy, "trace_start") && allows_tool(&policy, "trace"));
+    policy.mode = ExecutionMode::Plan;
+    assert!(!allows_tool(&policy, "trace_start") && !allows_tool(&policy, "trace"));
+}
+
+#[test]
+fn binary_analysis_is_a_read_with_its_own_grant() {
+    let mut policy = ExecutionPolicy {
+        mode: ExecutionMode::Plan,
+        enabled_tools: vec!["read_file".into()],
+        allowed_mcp_servers: vec![],
+    };
+    assert!(!allows_tool(&policy, "binary"));
+    policy.enabled_tools.push("binary".into());
+    assert!(
+        allows_tool(&policy, "binary"),
+        "it never runs the binary, so Plan mode may use it"
+    );
+}

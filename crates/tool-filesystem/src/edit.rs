@@ -108,6 +108,7 @@ impl ToolExecutor for EditTool {
                     call_id: "fs.edit".to_string(),
                     output: json!({ "error": message }),
                     is_error: true,
+                    hints: Vec::new(),
                 });
             }
         };
@@ -124,6 +125,7 @@ impl ToolExecutor for EditTool {
                             call_id: "fs.edit".to_string(),
                             output: json!({ "error": error.to_string() }),
                             is_error: true,
+                            hints: Vec::new(),
                         });
                     }
                 };
@@ -137,6 +139,7 @@ impl ToolExecutor for EditTool {
                                 "error": "old_text not found in the current file content"
                             }),
                             is_error: true,
+                            hints: Vec::new(),
                         });
                     }
                     1 => current.replacen(old_text.as_str(), &new_text, 1),
@@ -150,6 +153,7 @@ impl ToolExecutor for EditTool {
                                 )
                             }),
                             is_error: true,
+                            hints: Vec::new(),
                         });
                     }
                 }
@@ -164,6 +168,7 @@ impl ToolExecutor for EditTool {
                     "message": format!("Successfully wrote {} ({} bytes)", input.path, new_content.len())
                 }),
                 is_error: false,
+                hints: Vec::new(),
             }),
             Err(e) => {
                 info!(error = %e, "fs.edit: failed to write file");
@@ -171,6 +176,7 @@ impl ToolExecutor for EditTool {
                     call_id: "fs.edit".to_string(),
                     output: json!({ "error": e.to_string() }),
                     is_error: true,
+                    hints: Vec::new(),
                 })
             }
         }

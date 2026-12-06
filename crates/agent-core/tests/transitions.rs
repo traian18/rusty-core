@@ -248,6 +248,7 @@ fn scripted_vertical_slice() {
             call_id,
             output: serde_json::json!({"ok": true}),
             is_error: false,
+            hints: Vec::new(),
         },
     });
     assert!(matches!(
@@ -566,6 +567,7 @@ fn a_successful_tool_result_resets_the_timeout_streak() {
                 call_id: ToolCallId::new(),
                 output: serde_json::json!("ok"),
                 is_error: false,
+                hints: Vec::new(),
             },
         },
     );
@@ -601,6 +603,7 @@ fn fast_tool_results_cannot_fan_out_concurrent_model_requests() {
                         call_id,
                         output: serde_json::json!("done"),
                         is_error: false,
+                        hints: Vec::new(),
                     },
                 });
                 assert!(!completed
@@ -1037,6 +1040,7 @@ fn configure_execution_mid_run_applies_to_the_next_model_request_of_that_run() {
             call_id,
             output: serde_json::json!({"ok": true}),
             is_error: false,
+            hints: Vec::new(),
         },
     });
     let request = effects

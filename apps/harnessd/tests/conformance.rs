@@ -178,6 +178,7 @@ async fn run_scenario(client: &mut dyn WireClient, workspace_root: PathBuf) -> V
                 },
                 mcp_servers: Vec::new(),
                 skills: None,
+                approaches: None,
             },
         })
         .await;

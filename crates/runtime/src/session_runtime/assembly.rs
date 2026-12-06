@@ -172,6 +172,7 @@ impl SessionRuntime {
             root_task_handle: Mutex::new(None),
             bus_cancel,
             delegated: Mutex::new(Default::default()),
+            approaches: Mutex::new(None),
         };
         // Stash the root task handle so the session manager can supervise it.
         *runtime.root_task_handle.lock_or_recover() = Some(root_join);

@@ -46,6 +46,23 @@ impl SessionBuilder {
         self
     }
 
+    /// Registered tools (by name) that `agent_spawn` may grant to a child.
+    /// Tools from a plain registry are not delegatable by default; a host
+    /// names the ones a subagent can safely use. Only tools the execution
+    /// policy leaves enabled become delegatable.
+    pub fn delegatable_tools(mut self, names: impl IntoIterator<Item = String>) -> Self {
+        self.delegatable_tools = names.into_iter().collect();
+        self
+    }
+
+    /// Registered tools (by name) that ask the user before every call, the
+    /// way a command does. Only an allowed tool is turned to Ask (never a
+    /// denied one), and it is no longer delegatable: a child has no one to ask.
+    pub fn ask_tools(mut self, names: impl IntoIterator<Item = String>) -> Self {
+        self.ask_tools = names.into_iter().collect();
+        self
+    }
+
     /// Enforce application mode and skill permissions after all tool discovery.
     pub fn execution_policy(mut self, policy: rusty_protocol::tools::ExecutionPolicy) -> Self {
         self.execution_policy = Some(policy);
@@ -160,6 +177,16 @@ impl SessionBuilder {
     /// actually ships.
     pub fn skills(mut self, config: SkillsConfig) -> Self {
         self.skills = Some(config);
+        self
+    }
+
+    /// Turn on approach guides with these settings: registers
+    /// `approach.load` (and `approach.find` unless the host brings its
+    /// own), and rebuilds the guide catalog before each run when guide
+    /// files changed. Needs [`skills`](Self::skills); without settings,
+    /// guides are on with the defaults only if the catalog has any.
+    pub fn approaches(mut self, settings: rusty_protocol::approaches::ApproachSettings) -> Self {
+        self.approaches = Some(settings);
         self
     }
 

@@ -14,6 +14,7 @@
 
 mod backend;
 mod background;
+mod guides;
 mod provider;
 mod state;
 #[cfg(test)]

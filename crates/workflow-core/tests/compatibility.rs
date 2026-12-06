@@ -259,3 +259,25 @@ fn task_plan_schema_helpers_retain_public_contract() {
         revision: 1
     }));
 }
+
+#[test]
+fn agent_steps_name_approach_guides_only_when_they_have_some() {
+    let mut definition = default_orchestration_definition();
+    let encoded = serde_json::to_string(&definition).unwrap();
+    assert!(
+        !encoded.contains("\"approaches\""),
+        "an empty list stays out of saved workflows"
+    );
+    for node in &mut definition.nodes {
+        if let rusty_workflow_core::OrchestrationNodeKind::Agent(config) = &mut node.kind {
+            config.approaches = vec!["debug-failing-check".into()];
+        }
+    }
+    let encoded = serde_json::to_value(&definition).unwrap();
+    let decoded: OrchestrationDefinition = serde_json::from_value(encoded.clone()).unwrap();
+    assert_eq!(decoded, definition);
+    assert!(encoded
+        .to_string()
+        .contains("\"approaches\":[\"debug-failing-check\"]"));
+    compile(definition).expect("a step naming guides compiles");
+}

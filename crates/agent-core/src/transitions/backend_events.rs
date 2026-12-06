@@ -136,6 +136,10 @@ pub(super) fn completed(
         effects.extend(agent.continue_after_tools());
         return effects;
     }
+    if let Some(steered) = agent.continue_for_steers() {
+        effects.extend(steered);
+        return effects;
+    }
     let (announced, not_done) = agent.monitor_final_answer();
     effects.extend(announced);
     let summary = format!("Run completed: {}", result.finish_reason);

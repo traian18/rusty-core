@@ -451,7 +451,7 @@
       "additionalProperties": false
     },
     "CompletionGate": {
-      "description": "When the model proposes a final answer (a turn with no tool calls), every check runs. If any fails, their feedback is sent back as a user message and the loop continues, up to `max_continuations` times.",
+      "description": "When the model proposes a final answer (a turn with no tool calls), every check runs. If any fails, their feedback is sent back as a user message and the loop continues, up to `max_continuations` times, and then up to `progress_continuations` more for as long as each round changed files.",
       "type": "object",
       "required": [
         "checks"
@@ -479,6 +479,12 @@
               "type": "null"
             }
           ]
+        },
+        "progress_continuations": {
+          "description": "Further continuations once `max_continuations` are used, granted one at a time while the run changed files since the gate last sent it back: a long plan worked through item by item is not cut off at a fixed count, and a run that only talks or asks still stops. 0 (the default) turns this off.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
         }
       },
       "additionalProperties": false

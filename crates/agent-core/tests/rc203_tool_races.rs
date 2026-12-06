@@ -131,6 +131,7 @@ fn cancellation_in_tool_execution_ignores_late_tool_result() {
             call_id,
             output: serde_json::json!({"late": true}),
             is_error: false,
+            hints: Vec::new(),
         },
     });
     assert!(late.is_empty());

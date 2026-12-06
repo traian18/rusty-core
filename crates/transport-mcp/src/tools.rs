@@ -117,6 +117,7 @@ async fn create_session(handler: &Arc<dyn RpcHandler>, config: &McpServeConfig) 
                 toolset: config.toolset.clone(),
                 mcp_servers: Vec::new(),
                 skills: config.skills.clone(),
+                approaches: None,
             },
         )
         .await;

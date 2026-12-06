@@ -46,6 +46,9 @@ pub struct Limits {
     pub failed_edits: Threshold,
     /// Failed project checks in a row with no fewer errors than the best so far.
     pub checks_without_progress: Threshold,
+    /// Failures of one check since it last passed. Guide only: its note
+    /// level triggers approach guides and nothing else.
+    pub same_check_failed: Threshold,
     /// Failed tool calls in a row, of any tool.
     pub error_streak: Threshold,
     /// Identical calls (same tool, same arguments) in a row.
@@ -70,6 +73,7 @@ impl Limits {
             reads_of_one_file: Threshold::advise(12, 25),
             failed_edits: Threshold::advise(6, 12),
             checks_without_progress: Threshold::advise(3, 6),
+            same_check_failed: Threshold::advise(2, Threshold::NEVER),
             error_streak: Threshold::advise(Threshold::NEVER, 4),
             repeated_call: Threshold::advise(Threshold::NEVER, 3),
             tokens_since_edit_k: Threshold::advise(1_000, 2_000),
@@ -88,6 +92,7 @@ impl Limits {
             reads_of_one_file: Threshold::stop(12, 25),
             failed_edits: Threshold::stop(6, 12),
             checks_without_progress: Threshold::stop(3, 6),
+            same_check_failed: Threshold::stop(2, Threshold::NEVER),
             error_streak: Threshold::OFF,
             repeated_call: Threshold::OFF,
             tokens_since_edit_k: Threshold::OFF,
@@ -106,6 +111,7 @@ impl Limits {
             edits_of_one_file: Threshold::OFF,
             failed_edits: Threshold::OFF,
             checks_without_progress: Threshold::OFF,
+            same_check_failed: Threshold::OFF,
             planner: true,
             ..Self::attempt()
         }

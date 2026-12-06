@@ -31,7 +31,10 @@ impl Agent {
         let from = self.state.status;
         let mut effects = self.record_tool_request(&call);
         match self.admit_tool_call(call, &mut effects) {
-            Ok((call, approval)) => effects.extend(self.start_admitted_call(from, call, approval)),
+            Ok((call, approval)) => match self.already_delivered(&call) {
+                Some(result) => effects.extend(self.tool_completed(call.id, result)),
+                None => effects.extend(self.start_admitted_call(from, call, approval)),
+            },
             Err(refusal) => effects.extend(refusal),
         }
         effects

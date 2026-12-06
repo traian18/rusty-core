@@ -244,6 +244,7 @@ impl StepJob {
             previous_attempt,
             journal,
             research: definition.policies.research.clone().unwrap_or_default(),
+            approaches: config.approaches.clone(),
         }
     }
 

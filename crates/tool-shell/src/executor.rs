@@ -129,6 +129,7 @@ impl ToolExecutor for ExecTool {
                     "exit_code": status.code().unwrap_or(0)
                 }),
                 is_error: false,
+                hints: Vec::new(),
             }),
             Completion::Exited(Ok(status)) => Ok(ToolResult {
                 call_id: "shell.exec".to_string(),
@@ -138,6 +139,7 @@ impl ToolExecutor for ExecTool {
                     "exit_code": status.code().unwrap_or(-1)
                 }),
                 is_error: true,
+                hints: Vec::new(),
             }),
             Completion::Exited(Err(error)) => {
                 warn!(%error, "shell.exec: failed while waiting for command");

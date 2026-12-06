@@ -1,7 +1,7 @@
 //! Following a step's session until it answers.
 //!
 //! The session talks through its event bus; the step also listens for cancellation, the watchdog's
-//! hard stop, permission decisions from the host, and research questions. Each wake-up is one small
+//! hard stop, permission decisions from the host, the user's steer messages, and research questions. Each wake-up is one small
 //! handler, and the loop ends with the step's output or an error.
 
 mod root_events;
@@ -10,6 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use rusty_protocol::{
+    commands::UserInput,
     events::AgentEventEnvelope,
     ids::{AgentId, PermissionId},
     usage::AgentUsageMetrics,
@@ -35,6 +36,7 @@ enum Wake {
     Cancelled,
     HardStop,
     Permission(Option<PermissionResolution>),
+    Steer(Option<UserInput>),
     Research(Option<ResearchCall>),
     Event(Result<AgentEventEnvelope, broadcast::error::RecvError>),
 }
@@ -51,6 +53,7 @@ pub(super) struct Conversation<'a> {
     pub delegated: DelegatedRunRef,
     permissions: HashMap<String, PermissionId>,
     permissions_open: bool,
+    steers_open: bool,
     answer: AnswerText,
     /// Checks still failing when the completion gate gave up.
     unpassed_gate: Option<Vec<String>>,
@@ -79,6 +82,7 @@ impl<'a> Conversation<'a> {
             delegated,
             permissions: HashMap::new(),
             permissions_open: true,
+            steers_open: true,
             answer: AnswerText::default(),
             unpassed_gate: None,
             research_asked: 0,
@@ -98,6 +102,10 @@ impl<'a> Conversation<'a> {
                 Wake::HardStop => return Err(self.hard_stopped().await),
                 Wake::Permission(resolution) => {
                     self.deliver_permission(resolution).await?;
+                    continue;
+                }
+                Wake::Steer(input) => {
+                    self.deliver_steer(input).await?;
                     continue;
                 }
                 Wake::Research(call) => {
@@ -121,6 +129,7 @@ impl<'a> Conversation<'a> {
 
     async fn wake(&mut self) -> Wake {
         let permissions_open = self.permissions_open;
+        let steers_open = self.steers_open;
         let research = self.research;
         tokio::select! {
             _ = self.context.cancellation.cancelled() => Wake::Cancelled,
@@ -128,6 +137,7 @@ impl<'a> Conversation<'a> {
             resolution = self.context.permissions.recv(), if permissions_open => {
                 Wake::Permission(resolution)
             }
+            input = self.context.steers.recv(), if steers_open => Wake::Steer(input),
             call = self.session.research_queue.recv(), if research => Wake::Research(call),
             event = self.session.events.recv() => Wake::Event(event),
         }
@@ -185,6 +195,19 @@ impl<'a> Conversation<'a> {
             .map_err(|error| {
                 AgentExecutionError::new("permission_delivery_failed", error.to_string())
             })
+    }
+
+    /// Passes the user's message to the step's agent, for its next step.
+    async fn deliver_steer(&mut self, input: Option<UserInput>) -> Result<(), AgentExecutionError> {
+        let Some(input) = input else {
+            self.steers_open = false;
+            return Ok(());
+        };
+        self.session
+            .runtime
+            .steer(input)
+            .await
+            .map_err(|error| AgentExecutionError::new("steer_delivery_failed", error.to_string()))
     }
 
     /// Runs the research the step asked for, within the per-attempt limit.

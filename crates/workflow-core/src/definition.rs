@@ -69,6 +69,9 @@ pub struct OrchestrationNode {
     pub metadata: Value,
 }
 
+// Definitions are built once per run and read, never moved in bulk, so the
+// agent step's larger config does not justify boxing it in every match.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "config", rename_all = "snake_case")]
 pub enum OrchestrationNodeKind {
@@ -213,6 +216,11 @@ pub struct AgentNodeConfig {
     /// is shown, besides the inputs bound to it.
     #[serde(default, skip_serializing_if = "ContextAccess::is_own")]
     pub context_access: ContextAccess,
+    /// Approach guide ids this step's first message carries (how to go
+    /// about the work, e.g. `debug-failing-check`). An id the session's
+    /// catalog does not have is reported and skipped; the step still runs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub approaches: Vec<String>,
 }
 
 /// Which records of the run's other steps an agent step sees. A step always

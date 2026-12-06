@@ -12,6 +12,8 @@ mod signals;
 
 use std::{future::pending, time::Duration};
 
+use rusty_protocol::commands::UserInput;
+
 use rusty_workflow_core::{
     ready_steps, DelegatedRunRef, OrchestrationCommand, OrchestrationError, OrchestrationNodeId,
     OrchestrationResult, OrchestrationRunState, OrchestrationStatus, StepStatus, TransitionError,
@@ -66,6 +68,7 @@ pub(super) fn spawn(
         cancellation: cancellation.clone(),
         cancel_applied: false,
         active: None,
+        held_steers: Vec::new(),
         result: None,
     };
     OrchestrationHandle::new(
@@ -87,6 +90,8 @@ struct ActiveStep {
     signals: mpsc::UnboundedReceiver<StepSignal>,
     signals_open: bool,
     permissions: mpsc::UnboundedSender<PermissionResolution>,
+    /// Steer messages for the attempt's agent; sent only once it reported its session.
+    steers: mpsc::UnboundedSender<UserInput>,
     answers: mpsc::UnboundedSender<InputAnswer>,
     delegated: Option<DelegatedRunRef>,
     usage: UsageSummary,
@@ -138,6 +143,8 @@ struct RunLoop {
     cancellation: CancellationToken,
     cancel_applied: bool,
     active: Option<ActiveStep>,
+    /// Steer messages sent while no step's agent was running: the next agent step gets them.
+    held_steers: Vec<UserInput>,
     result: Option<OrchestrationResult>,
 }
 
@@ -318,8 +325,15 @@ impl RunLoop {
         let token = self.cancellation.child_token();
         let (signals_tx, signals) = mpsc::unbounded_channel();
         let (permissions, permissions_rx) = mpsc::unbounded_channel();
+        let (steers, steers_rx) = mpsc::unbounded_channel();
         let (answers, answers_rx) = mpsc::unbounded_channel();
-        let context = StepContext::new(token.clone(), signals_tx, permissions_rx, answers_rx);
+        let context = StepContext::new(
+            token.clone(),
+            signals_tx,
+            permissions_rx,
+            steers_rx,
+            answers_rx,
+        );
         let job = StepJob {
             runner: self.runner.clone(),
             state: self.state.clone(),
@@ -334,6 +348,7 @@ impl RunLoop {
             signals,
             signals_open: true,
             permissions,
+            steers,
             answers,
             delegated: None,
             usage: UsageSummary::default(),

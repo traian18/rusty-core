@@ -26,12 +26,15 @@ impl Agent {
         self.state
             .pending_permissions
             .retain(|_, id| *id != call_id);
-        self.record_tool_result(
-            pending.call,
-            true,
-            result.is_error,
-            serde_json::to_string(&result.output).unwrap_or_default(),
-        )
+        let mut preview = serde_json::to_string(&result.output).unwrap_or_default();
+        let mut effects = Vec::new();
+        self.record_loaded_guides(&pending.call, &result, &preview, &mut effects);
+        if let Some(guide) = self.guides_for_guidelines(&result, &mut effects) {
+            preview.push_str("\n\n");
+            preview.push_str(&guide);
+        }
+        effects.extend(self.record_tool_result(pending.call, true, result.is_error, preview));
+        effects
     }
 
     pub(super) fn tool_failed(
@@ -83,6 +86,10 @@ impl Agent {
             None
         };
         if executed {
+            if !has_error && rusty_supervision::is_edit(&call.name) {
+                let run = &mut self.state.behavior.run;
+                run.edits = run.edits.saturating_add(1);
+            }
             self.monitor_tool_result(&call, has_error, &mut preview, &mut effects);
         }
         self.append_pending_notes(call_id, &mut preview);
@@ -190,6 +197,7 @@ impl Agent {
         let mut effects = Vec::new();
         if self.state.pending_tools.is_empty() && !self.state.backend_in_flight {
             if let Some(run_id) = self.state.active_run {
+                effects.extend(self.deliver_steers());
                 match self.begin_turn() {
                     Ok(turn_effects) => effects.extend(turn_effects),
                     Err(failure) => {

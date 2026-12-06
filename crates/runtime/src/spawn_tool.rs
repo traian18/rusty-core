@@ -46,6 +46,13 @@ const DEFAULT_DELEGATED_TOOL_NAMES: &[&str] = &[
     "git.log",
     "git.show",
     "web_fetch",
+    // The same reads under the names an IDE host registers them by.
+    "read_file",
+    "list_files",
+    "search_codebase",
+    "repo_context",
+    "repo_overview",
+    "repo_symbol",
 ];
 
 /// JSON-schema-shaped tool-call arguments for `agent.spawn`. Deserialized

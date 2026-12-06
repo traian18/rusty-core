@@ -47,9 +47,35 @@ pub enum SignalKind {
     /// A note: a file was changed that no live step of the plan names (only
     /// while the plan names files).
     EditOutsidePlan,
+    /// Guide only: one check (by its arguments) failed again since it last
+    /// passed. It triggers approach guides; the model gets no note and the
+    /// supervisor no advice.
+    SameCheckFailed,
 }
 
 impl SignalKind {
+    /// Every signal, so a guide's `signal:<kind>` trigger can be checked.
+    pub const ALL: [SignalKind; 13] = [
+        Self::ToolCalls,
+        Self::EditsOfOneFile,
+        Self::ReadsOfOneFile,
+        Self::FailedEdits,
+        Self::ChecksWithoutProgress,
+        Self::ErrorStreak,
+        Self::RepeatedCall,
+        Self::TokensSinceEdit,
+        Self::TodosCancelled,
+        Self::FinalNotDone,
+        Self::RepeatedBadAttempt,
+        Self::EditOutsidePlan,
+        Self::SameCheckFailed,
+    ];
+
+    /// The signal named `name` (its [`as_str`](Self::as_str) form).
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.as_str() == name)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ToolCalls => "tool_calls",
@@ -64,6 +90,7 @@ impl SignalKind {
             Self::FinalNotDone => "final_not_done",
             Self::RepeatedBadAttempt => "repeated_bad_attempt",
             Self::EditOutsidePlan => "edit_outside_plan",
+            Self::SameCheckFailed => "same_check_failed",
         }
     }
 
@@ -74,6 +101,11 @@ impl SignalKind {
             self,
             Self::TodosCancelled | Self::FinalNotDone | Self::RepeatedBadAttempt
         )
+    }
+
+    /// A signal that only triggers approach guides: never a note, never advice.
+    pub fn is_guide_only(self) -> bool {
+        matches!(self, Self::SameCheckFailed)
     }
 }
 
@@ -93,6 +125,7 @@ pub struct Signal {
 impl Signal {
     /// The note to add to the tool result, if this signal has one.
     pub fn note(&self) -> Option<&str> {
-        (!self.kind.is_decision_point()).then_some(self.message.as_str())
+        (!self.kind.is_decision_point() && !self.kind.is_guide_only())
+            .then_some(self.message.as_str())
     }
 }

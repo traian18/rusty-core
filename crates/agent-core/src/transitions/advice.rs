@@ -48,7 +48,7 @@ fn question(signal: &str, why: &str, auto: bool) -> String {
     let (verdicts, decide) = if auto {
         (
             r#""on_track" | "steer" | "replan" | "decide" | "blocked""#,
-            "- decide: Auto mode is on, so the user is away and will not answer. The run stops on, or asks for, a choice the user would normally make (an approach, a name, a scope question, which of two fixes). Make that choice from the evidence in the conversation and say it, with its reason in one sentence, addressed to the run.\n- blocked: only what nobody but the user can supply: credentials, keys or access, payment or money, or an irreversible action outside the workspace (deleting data, publishing, sending messages). Say what is needed.\n",
+            "- decide: Auto mode is on, so the user is away and will not answer. The run stops on, or asks for, a choice the user would normally make (an approach, a name, a scope question, which of two fixes). Take the option the run recommended (its question marks one); when it recommended none, make the choice from the evidence in the conversation, proposing concrete values rather than asking for them. Say it, with its reason in one sentence, addressed to the run.\n- blocked: only what nobody but the user can supply: credentials, keys or access, payment or money, or an irreversible action outside the workspace (deleting data, publishing, sending messages). Say what is needed.\n",
         )
     } else {
         (

@@ -24,6 +24,8 @@ pub struct MonitorState {
     /// The fewest errors each check (by its arguments) has reported.
     best_check_errors: BTreeMap<String, u64>,
     checks_without_progress: u64,
+    /// Failures of each check (by its arguments) since it last passed.
+    check_failures: BTreeMap<String, u64>,
     error_streak: u64,
     /// The latest non-bookkeeping call (tool and arguments) and how many
     /// times in a row it was made.
@@ -236,9 +238,18 @@ impl MonitorState {
         let check = arguments.to_string();
         if !failed {
             self.best_check_errors.remove(&check);
+            self.check_failures.remove(&check);
             self.checks_without_progress = 0;
             return;
         }
+        let failures = bump(&mut self.check_failures, &check);
+        readings.push(Reading {
+            kind: SignalKind::SameCheckFailed,
+            key: format!("same_check:{check}"),
+            value: failures,
+            threshold: limits.same_check_failed,
+            message: format!("The same check failed {failures} times since it last passed."),
+        });
         match (
             error_count(output),
             self.best_check_errors.get(&check).copied(),

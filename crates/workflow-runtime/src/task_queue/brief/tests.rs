@@ -63,6 +63,7 @@ fn request() -> AgentStepRequest {
         previous_attempt: None,
         journal: None,
         research: Default::default(),
+        approaches: Vec::new(),
     };
     request.input = json!({
         "request": "Implement change 0001",

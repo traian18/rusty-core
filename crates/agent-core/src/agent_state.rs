@@ -2,6 +2,9 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use std::sync::Arc;
+
+use rusty_protocol::approaches::{ApproachIndex, CatalogProblem, StepGuides};
 use rusty_protocol::backend::ExecutionParams;
 use rusty_protocol::commands::{AgentError, AgentOperation, AgentStatus, UserInput};
 use rusty_protocol::ids::{AgentId, PermissionId, RunId, Timestamp, ToolCallId};
@@ -38,6 +41,10 @@ pub struct AgentState {
     /// User inputs admitted while a run is active. Inputs are consumed in FIFO
     /// order once the active run reaches a terminal command boundary.
     pub queued_inputs: VecDeque<UserInput>,
+    /// User inputs sent with `Steer` while a run is active. They join the
+    /// conversation at the run's next step (before its next model request)
+    /// and the run carries on; a run that ends another way drops them.
+    pub pending_steers: VecDeque<UserInput>,
     pub pending_tools: HashMap<ToolCallId, PendingToolCall>,
     /// Exact correlation from a permission request to its pending tool call.
     pub pending_permissions: HashMap<PermissionId, ToolCallId>,
@@ -61,4 +68,33 @@ pub struct AgentState {
         std::sync::Arc<CompiledProfile>,
         std::sync::Arc<crate::behavior::ProfileRegistry>,
     )>,
+    /// The approach guides this agent can be given.
+    pub approaches: ApproachState,
+}
+
+/// The guides of the current run and any newer catalog waiting for the next
+/// one. Not persisted: the host sends the catalog before each run, and a
+/// child gets its parent's.
+#[derive(Debug, Clone, Default)]
+pub struct ApproachState {
+    /// The guides and settings of this run. Fixed while a run is active.
+    pub index: Arc<ApproachIndex>,
+    /// A catalog the host sent, applied when the next run starts.
+    pub pending: Option<(Arc<ApproachIndex>, Vec<CatalogProblem>)>,
+    /// The guides a workflow step's first message carries, recorded as
+    /// delivered when the next run starts.
+    pub pending_step: Option<StepGuides>,
+    /// Signals raised where no message could carry a guide (a model
+    /// request's usage), matched at the next tool result.
+    pub held_signals: Vec<String>,
+    /// Signals raised by a proposed final answer, matched when the answer
+    /// is sent back; dropped if the run ends.
+    pub held_final: Vec<String>,
+}
+
+impl ApproachState {
+    /// Whether the harness delivers guides on its own (triggers and steps).
+    pub fn host_delivery(&self) -> bool {
+        self.index.settings.host_delivery && !self.index.is_empty()
+    }
 }

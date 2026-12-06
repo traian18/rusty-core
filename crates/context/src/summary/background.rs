@@ -46,7 +46,11 @@ pub(super) async fn summarize_in_background(
             .summarize(plan.previous.as_deref(), &to_summarize)
             .await
         {
-            Ok(text) => Some(text),
+            Ok(text) => Some(super::guides::with_guides_line(
+                text,
+                plan.previous.as_deref(),
+                &to_summarize,
+            )),
             // Leave the state untouched: the cheap tiers cover this request
             // and the next soft-pressure request retries.
             Err(_) => {

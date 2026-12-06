@@ -85,6 +85,49 @@ pub struct ToolResult {
     pub call_id: ToolCallId,
     pub output: serde_json::Value,
     pub is_error: bool,
+    /// Structured facts about the result for the harness, never shown to
+    /// the model (see [`ToolHint`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hints: Vec<ToolHint>,
+}
+
+impl ToolResult {
+    /// A result with no hints.
+    pub fn new(call_id: ToolCallId, output: serde_json::Value, is_error: bool) -> Self {
+        Self {
+            call_id,
+            output,
+            is_error,
+            hints: Vec::new(),
+        }
+    }
+
+    pub fn with_hints(mut self, hints: Vec<ToolHint>) -> Self {
+        self.hints = hints;
+        self
+    }
+}
+
+/// A structured fact a tool (or the host) attaches to its result so the
+/// harness need not parse the output text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ToolHint {
+    /// The edit introduced a violation of a project guideline rule.
+    GuidelineViolation {
+        rule: String,
+        path: String,
+        /// `error` or `warning`.
+        severity: String,
+    },
+    /// The result delivers an approach guide (a model load or a helper's
+    /// choice), so the run counts it as delivered.
+    ApproachDelivered {
+        id: String,
+        version: u32,
+        #[serde(default)]
+        condensed: bool,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -130,6 +173,39 @@ mod tests {
             },
             delegatable: false,
         }
+    }
+
+    #[test]
+    fn results_without_hints_keep_their_old_wire_shape() {
+        let call_id = ToolCallId::new();
+        let result = ToolResult::new(call_id, serde_json::json!("ok"), false);
+        let json = serde_json::to_value(&result).unwrap();
+        assert!(json.get("hints").is_none());
+        let old = serde_json::json!({"call_id": call_id, "output": "ok", "is_error": false});
+        let back: ToolResult = serde_json::from_value(old).unwrap();
+        assert!(back.hints.is_empty());
+    }
+
+    #[test]
+    fn hints_are_tagged_by_kind() {
+        let result =
+            ToolResult::new(ToolCallId::new(), serde_json::json!("ok"), false).with_hints(vec![
+                ToolHint::GuidelineViolation {
+                    rule: "limits".into(),
+                    path: "src/a.rs".into(),
+                    severity: "error".into(),
+                },
+                ToolHint::ApproachDelivered {
+                    id: "split-long-function".into(),
+                    version: 2,
+                    condensed: false,
+                },
+            ]);
+        let json = serde_json::to_value(&result).unwrap();
+        assert_eq!(json["hints"][0]["kind"], "guideline_violation");
+        assert_eq!(json["hints"][1]["kind"], "approach_delivered");
+        let back: ToolResult = serde_json::from_value(json).unwrap();
+        assert_eq!(back.hints, result.hints);
     }
 
     #[test]

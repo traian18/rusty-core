@@ -957,3 +957,79 @@ fn a_child_inherits_the_parent_s_execution_params_under_the_spawn_s_overrides() 
     assert_eq!(overridden.model.as_deref(), Some("gpt-6-luna"));
     assert_eq!(overridden.max_tokens, Some(128_000));
 }
+
+fn tool(name: &str) -> (ToolId, ToolCapability) {
+    let id = ToolId::new();
+    let capability = ToolCapability {
+        descriptor: ToolDescriptor {
+            id,
+            name: name.into(),
+            description: name.into(),
+            input_schema: serde_json::json!({}),
+        },
+        policy: ToolPolicy {
+            permission: PermissionMode::Allow,
+            enabled: true,
+        },
+        delegatable: true,
+    };
+    (id, capability)
+}
+
+#[tokio::test]
+async fn one_child_at_a_time_drives_the_live_target() {
+    let session_id = SessionId::new();
+    let supervisor = AgentSupervisor::new(session_id, SessionCancellation::new());
+    let (debug, debug_tool) = tool("debug");
+    let (read, read_tool) = tool("fs.read");
+    let mut parent = parent(session_id);
+    parent.capabilities.tools.tools = HashMap::from([(debug, debug_tool), (read, read_tool)]);
+
+    let integrations = IntegrationRegistry::new();
+    let (commands, _commands_rx) = mpsc::channel(64);
+    let scheduler = Arc::new(Scheduler::new(SchedulerConfig::default()));
+    let spawn = |tools: Vec<ToolId>| {
+        let host = SpawnHost {
+            parent: &parent,
+            backend: Arc::new(FakeBackend::new()) as Arc<dyn ExecutionBackend>,
+            integrations: &integrations,
+            tools: Arc::new(FakeToolRegistry::new()) as Arc<dyn ToolRegistry>,
+            workspace: Arc::new(FakeWorkspace::new()) as Arc<dyn Workspace>,
+            events: Arc::new(RecordingSink::default()) as Arc<dyn EventSink>,
+            scheduler: scheduler.clone(),
+            parent_commands: commands.clone(),
+        };
+        let spec = SpawnAgentSpec {
+            origin_tool_call_id: None,
+            role: Some("tracer".into()),
+            backend: BackendPolicy::Inherit,
+            tools: ToolInheritance::Subset(tools),
+            workspace: WorkspacePolicy::Inherit,
+            budget: AgentBudget::default(),
+            mode: SpawnMode::Concurrent,
+            task: None,
+            execution_params: Default::default(),
+        };
+        supervisor.spawn_child(host, spec)
+    };
+
+    let tracer = spawn(vec![debug, read])
+        .await
+        .expect("the first tracer starts");
+    assert_eq!(supervisor.live_target_child(parent.id).await, Some(tracer));
+    let refused = spawn(vec![debug]).await;
+    assert!(
+        matches!(refused, Err(SupervisorError::LiveTargetBusy(busy)) if busy == tracer),
+        "a second tracer waits for the first"
+    );
+    spawn(vec![read])
+        .await
+        .expect("a reader may run beside the tracer");
+
+    supervisor.cancel_child(tracer).await.unwrap();
+    let _ = supervisor.await_child(tracer).await;
+    assert_eq!(supervisor.live_target_child(parent.id).await, None);
+    spawn(vec![debug])
+        .await
+        .expect("the next tracer starts once the first is done");
+}

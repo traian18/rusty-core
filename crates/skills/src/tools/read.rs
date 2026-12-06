@@ -1,6 +1,4 @@
-use std::sync::Arc;
-
-use crate::SkillCatalog;
+use crate::CatalogHandle;
 use async_trait::async_trait;
 use rusty_tool_api::{
     CancellationToken, ToolDescriptor, ToolError, ToolExecutor, ToolId, ToolInput, ToolResult,
@@ -141,12 +139,14 @@ fn select(
 /// than widen that guard, this tool grants a second, much narrower scope:
 /// one skill's own directory, enforced by `Skill::read_bundled`.
 pub struct SkillReadTool {
-    catalog: Arc<SkillCatalog>,
+    catalog: CatalogHandle,
 }
 
 impl SkillReadTool {
-    pub fn new(catalog: Arc<SkillCatalog>) -> Self {
-        Self { catalog }
+    pub fn new(catalog: impl Into<CatalogHandle>) -> Self {
+        Self {
+            catalog: catalog.into(),
+        }
     }
 }
 
@@ -178,7 +178,8 @@ impl ToolExecutor for SkillReadTool {
 
         info!(skill = %input.skill, path = %input.path, "skill.read: reading bundled file");
 
-        let Some(skill) = self.catalog.get(&input.skill) else {
+        let catalog = self.catalog.current();
+        let Some(skill) = catalog.get(&input.skill) else {
             return Ok(error_result(format!("no skill named {:?}", input.skill)));
         };
 
@@ -194,6 +195,7 @@ impl ToolExecutor for SkillReadTool {
                         call_id: SKILL_READ.to_string(),
                         output: json!({ "content": content }),
                         is_error: false,
+                        hints: Vec::new(),
                     });
                 }
                 match select(&content, input.start_line, input.end_line, input.max_bytes) {
@@ -212,6 +214,7 @@ impl ToolExecutor for SkillReadTool {
                             call_id: SKILL_READ.to_string(),
                             output,
                             is_error: false,
+                            hints: Vec::new(),
                         })
                     }
                     Err(message) => Ok(error_result(message)),
@@ -230,6 +233,7 @@ fn error_result(message: String) -> ToolResult {
         call_id: SKILL_READ.to_string(),
         output: json!({ "error": message }),
         is_error: true,
+        hints: Vec::new(),
     }
 }
 

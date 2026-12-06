@@ -8,13 +8,21 @@ use super::Condition;
 
 /// When the model proposes a final answer (a turn with no tool calls), every
 /// check runs. If any fails, their feedback is sent back as a user message
-/// and the loop continues, up to `max_continuations` times.
+/// and the loop continues, up to `max_continuations` times, and then up to
+/// `progress_continuations` more for as long as each round changed files.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CompletionGate {
     pub checks: Vec<GateCheck>,
     #[serde(default = "default_max_continuations")]
     pub max_continuations: u32,
+    /// Further continuations once `max_continuations` are used, granted one
+    /// at a time while the run changed files since the gate last sent it
+    /// back: a long plan worked through item by item is not cut off at a
+    /// fixed count, and a run that only talks or asks still stops. 0 (the
+    /// default) turns this off.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub progress_continuations: u32,
     /// What happens when checks still fail after the last continuation.
     /// Defaults to `accept`: the run completes and the
     /// `CompletionGateEvaluated` event reports `passed: false`. Workflow
@@ -25,6 +33,10 @@ pub struct CompletionGate {
 
 fn default_max_continuations() -> u32 {
     3
+}
+
+fn is_zero(value: &u32) -> bool {
+    *value == 0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

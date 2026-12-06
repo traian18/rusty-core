@@ -22,5 +22,6 @@ tokio = { workspace = true, features = ["fs", "rt"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
+rusty-supervision = { path = "../supervision" }
 tempfile = "3"
 tokio = { workspace = true, features = ["fs", "macros", "rt-multi-thread"] }

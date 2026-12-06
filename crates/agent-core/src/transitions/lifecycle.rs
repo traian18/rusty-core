@@ -15,6 +15,7 @@ impl Agent {
 
     pub(super) fn fail(&mut self, code: &str, message: String) -> Vec<AgentEffect> {
         self.discard_trailing_empty_assistant_message();
+        let outcomes = self.approach_outcomes(false);
         let from = self.state.status;
         let error = AgentError {
             message,
@@ -23,10 +24,12 @@ impl Agent {
         };
         self.state.status = AgentStatus::Failed;
         self.state.active_run = None;
+        self.drop_pending_steers();
         self.state.backend_in_flight = false;
         self.state.last_error = Some(error.clone());
         self.usage.runs = self.usage.runs.saturating_add(1);
-        vec![
+        let mut effects = outcomes;
+        effects.extend([
             Self::state_changed(from, AgentStatus::Failed),
             AgentEffect::Emit {
                 event: AgentEvent::Failed {
@@ -40,6 +43,7 @@ impl Agent {
                     gate_passed: None,
                 },
             },
-        ]
+        ]);
+        effects
     }
 }

@@ -186,6 +186,7 @@ fn complete_tool(agent: &mut Agent, call_id: ToolCallId) -> Vec<AgentEffect> {
             call_id,
             output: json!("ok"),
             is_error: false,
+            hints: Vec::new(),
         },
     })
 }

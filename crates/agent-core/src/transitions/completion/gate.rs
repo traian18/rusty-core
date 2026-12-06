@@ -59,6 +59,15 @@ impl Agent {
         if run.gate_continuations < gate.max_continuations && !run.final_turn {
             return GateStep::SendBack;
         }
+        // Past the fixed budget, a run that changed files since its last send-back is still working
+        // through its plan: it gets another round, up to `progress_continuations` more.
+        let progressing = run.edits > run.edits_at_send_back;
+        let extra = run
+            .gate_continuations
+            .saturating_sub(gate.max_continuations);
+        if progressing && extra < gate.progress_continuations && !run.final_turn {
+            return GateStep::SendBack;
+        }
         let waived = |id: &String| {
             gate.checks
                 .iter()
@@ -110,7 +119,9 @@ impl Agent {
         profile_reference: &impl std::fmt::Display,
         failures: &[CheckFailure],
     ) -> Vec<AgentEffect> {
-        self.state.behavior.run.gate_continuations += 1;
+        let run = &mut self.state.behavior.run;
+        run.gate_continuations += 1;
+        run.edits_at_send_back = run.edits;
         self.push_gate_rejection(profile_reference, failures);
         let mut effects = match self.begin_turn() {
             Ok(effects) => effects,

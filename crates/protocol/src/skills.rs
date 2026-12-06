@@ -33,9 +33,43 @@ pub struct SkillsSpec {
     /// the one already given on `CreateSession`.
     #[serde(default = "default_true")]
     pub include_workspace_dir: bool,
-    /// Additional roots, scanned last so they win on a name collision.
+    /// Additional roots, scanned after the user and workspace folders so
+    /// they win on a name collision.
     #[serde(default)]
     pub roots: Vec<PathBuf>,
+    /// Include the approach guides bundled with the harness, scanned first
+    /// so every other source overrides them. Off by default over the wire so
+    /// an existing client sees no new skills.
+    #[serde(default)]
+    pub include_bundled: bool,
+    /// Labelled folders scanned last, in order (a later one wins). Hosts use
+    /// them to name a folder's source: the IDE passes `~/.rusty/skills` as
+    /// `user`, `<workspace>/.rusty/skills` as `workspace` and each nested
+    /// repository's `.rusty/skills` as `repository`.
+    #[serde(default)]
+    pub layers: Vec<SkillLayerSpec>,
+    /// The session's languages (`rust`, `typescript`, ...). Approach guides
+    /// that name languages are listed only when one of them matches; empty
+    /// lists every guide.
+    #[serde(default)]
+    pub languages: Vec<String>,
+}
+
+/// One labelled skills folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkillLayerSpec {
+    pub path: PathBuf,
+    pub source: SkillLayerSource,
+}
+
+/// Where a labelled folder sits. Repository guides also get an implicit path
+/// scope of their repository folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SkillLayerSource {
+    User,
+    Workspace,
+    Repository,
 }
 
 impl Default for SkillsSpec {
@@ -44,6 +78,9 @@ impl Default for SkillsSpec {
             include_user_dir: false,
             include_workspace_dir: true,
             roots: Vec::new(),
+            include_bundled: false,
+            layers: Vec::new(),
+            languages: Vec::new(),
         }
     }
 }
@@ -62,6 +99,12 @@ mod tests {
             include_user_dir: true,
             include_workspace_dir: false,
             roots: vec![PathBuf::from("/opt/team-skills")],
+            include_bundled: true,
+            layers: vec![SkillLayerSpec {
+                path: PathBuf::from("/repo/.rusty/skills"),
+                source: SkillLayerSource::Repository,
+            }],
+            languages: vec!["rust".into()],
         };
         let json = serde_json::to_string(&spec).expect("serialize");
         let restored: SkillsSpec = serde_json::from_str(&json).expect("deserialize");
@@ -77,5 +120,7 @@ mod tests {
         assert_eq!(spec, SkillsSpec::default());
         assert!(spec.include_workspace_dir);
         assert!(!spec.include_user_dir);
+        assert!(!spec.include_bundled);
+        assert!(spec.layers.is_empty());
     }
 }

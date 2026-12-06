@@ -53,6 +53,7 @@ impl rusty_tool_api::ToolExecutor for ResearchTool {
             call_id: RESEARCH_TOOL.into(),
             output,
             is_error,
+            hints: Vec::new(),
         };
         let Ok(args) = input.parse::<ResearchArgs>() else {
             return Ok(result(

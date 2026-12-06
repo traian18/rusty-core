@@ -166,6 +166,7 @@ pub(super) fn spawned_child_result(
         call_id,
         output,
         is_error,
+        hints: Vec::new(),
     }
 }
 
@@ -175,5 +176,6 @@ pub(super) fn spawn_refused_result(call_id: ToolCallId, message: String) -> Tool
         call_id,
         output: json!({ "error": message }),
         is_error: true,
+        hints: Vec::new(),
     }
 }

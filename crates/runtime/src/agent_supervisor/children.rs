@@ -7,7 +7,7 @@ use rusty_protocol::commands::{AgentCommand, AgentResult};
 use rusty_protocol::ids::AgentId;
 use tokio::sync::mpsc;
 
-use super::{AgentHandle, AgentSupervisor, SupervisorError};
+use super::{AgentHandle, AgentSupervisor, SupervisorError, LIVE_TARGET_TOOLS};
 use crate::traits::Workspace;
 
 impl AgentSupervisor {
@@ -55,6 +55,43 @@ impl AgentSupervisor {
             .map_err(|_| SupervisorError::ChildResultLost(child_id))
     }
 
+    /// Refuses a child with live-target tools while another child of the
+    /// same parent that has them is still running. The guard it returns is
+    /// held until the new child is registered.
+    pub(super) async fn claim_live_target(
+        &self,
+        parent_id: AgentId,
+        capabilities: &AgentCapabilities,
+    ) -> Result<Option<tokio::sync::OwnedMutexGuard<()>>, SupervisorError> {
+        if !drives_live_target(capabilities) {
+            return Ok(None);
+        }
+        let guard = self.live_spawn.clone().lock_owned().await;
+        if let Some(busy) = self.live_target_child(parent_id).await {
+            return Err(SupervisorError::LiveTargetBusy(busy));
+        }
+        Ok(Some(guard))
+    }
+
+    /// A running child of `parent_id` holding live-target tools.
+    pub async fn live_target_child(&self, parent_id: AgentId) -> Option<AgentId> {
+        let children = self
+            .children_of
+            .read()
+            .await
+            .get(&parent_id)
+            .cloned()
+            .unwrap_or_default();
+        let agents = self.agents.read().await;
+        let capabilities = self.child_capabilities.read().await;
+        children.into_iter().find(|id| {
+            agents
+                .get(id)
+                .is_some_and(|handle| !handle.join.is_finished())
+                && capabilities.get(id).is_some_and(drives_live_target)
+        })
+    }
+
     pub async fn child_capabilities(&self, child_id: AgentId) -> Option<AgentCapabilities> {
         self.child_capabilities.read().await.get(&child_id).cloned()
     }
@@ -80,4 +117,12 @@ impl AgentSupervisor {
         handle.cancel.cancel();
         Ok(())
     }
+}
+
+fn drives_live_target(capabilities: &AgentCapabilities) -> bool {
+    capabilities
+        .tools
+        .tools
+        .values()
+        .any(|tool| LIVE_TARGET_TOOLS.contains(&tool.descriptor.name.as_str()))
 }

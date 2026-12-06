@@ -73,11 +73,13 @@ impl ToolExecutor for GitShowTool {
                 call_id: "git.show".to_string(),
                 output: details,
                 is_error: false,
+                hints: Vec::new(),
             }),
             Err(message) => Ok(ToolResult {
                 call_id: "git.show".to_string(),
                 output: json!({ "error": message }),
                 is_error: true,
+                hints: Vec::new(),
             }),
         }
     }

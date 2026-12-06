@@ -169,11 +169,11 @@ pub enum AgentCommand {
     /// Start a new run with the given user input.
     StartRun { input: UserInput },
 
-    /// Inject additional user input into the conversation.
-    ///
-    /// Runtimes that are unable to interrupt an in-flight backend request
-    /// must preserve ordering and deliver this command after that request has
-    /// reached a command boundary.
+    /// Add user input to the active run's conversation at its next step (the
+    /// next model request, once pending tool calls have returned), without
+    /// stopping the run; `AgentEvent::UserInputDelivered` says when it joined.
+    /// Input sent with no run active, or not delivered before the run is
+    /// cancelled or fails, is dropped: the host gives it back to the user.
     Steer { input: UserInput },
 
     /// Queue user input to begin the next run after the current run reaches
@@ -265,6 +265,20 @@ pub enum AgentCommand {
     /// immediately before `StartRun`/`Steer`/`FollowUp` for the latter case.
     ConfigureExecution {
         params: crate::backend::ExecutionParams,
+    },
+
+    /// Replace the agent's approach guides (the run's in-scope guides and
+    /// the delivery settings). Applied when the next run starts, so a run's
+    /// guides never change while it runs. `problems` are guide files that
+    /// failed to load, announced with the catalog. `step` names the guides a
+    /// workflow step's first message already carries, counted as delivered
+    /// in that run.
+    SetApproaches {
+        index: crate::approaches::ApproachIndex,
+        #[serde(default)]
+        problems: Vec<crate::approaches::CatalogProblem>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        step: Option<crate::approaches::StepGuides>,
     },
 
     /// Replace the agent's behavior profile (a full profile document, see

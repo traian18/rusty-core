@@ -8,16 +8,18 @@ use std::sync::Arc;
 use rusty_agent_core::behavior::{ProfileRef, ProfileRegistry};
 use rusty_agent_core::execution_policy::{mcp_server_access, McpServerAccess};
 use rusty_context::ContextProvider;
+use rusty_protocol::approaches::ApproachSettings;
 use rusty_protocol::backend::{ExecutionParams, PersistedBackendSelection};
 use rusty_protocol::ids::ToolId;
 use rusty_protocol::tools::{AgentToolset, ExecutionPolicy, ToolCapability};
 use rusty_runtime::session_client::SessionClient;
+use rusty_runtime::session_runtime::ApproachRefresher;
 use rusty_runtime::session_runtime::SessionCommand;
 use rusty_runtime::traits::{
     ExecutionBackend, RequestObservationBindings, ToolRegistry, Workspace,
 };
 use rusty_runtime::IntegrationRegistry;
-use rusty_skills::{SkillCatalog, SkillsConfig, SkillsContextProvider};
+use rusty_skills::{CatalogHandle, SkillCatalog, SkillsConfig, SkillsContextProvider};
 use rusty_tool_api::{ToolDescriptor, ToolExecutor};
 use rusty_tool_mcp::McpServerConfig;
 
@@ -136,32 +138,69 @@ async fn discover_mcp_server(
     }
 }
 
-/// Discover skills, register `skill.load`/`skill.read`, and return the
-/// provider that adds the skill catalog to the system prompt.
+/// What skill discovery gives the session: the prompt provider and, when
+/// approach guides are on, the refresher asked before each run.
+pub(super) struct DiscoveredSkills {
+    pub provider: Arc<dyn ContextProvider>,
+    pub refresher: Option<Arc<dyn ApproachRefresher>>,
+}
+
+/// Discover skills, register `skill.load`/`skill.read` (and the approach
+/// tools when guides are on), and return the provider that adds the skill
+/// catalog to the system prompt.
 ///
 /// Unlike an MCP server, a broken skill is never fatal — one malformed
 /// `SKILL.md` costs its author that skill and nothing else, so `discover`
 /// hands back problems alongside the catalog and we log them rather than
 /// failing the session.
+///
+/// Approach guides are on when the host passed settings or the catalog
+/// already has guides. Tools are fixed at start, so a session that starts
+/// without either never gets them.
 pub(super) async fn discover_skills(
     config: Option<&SkillsConfig>,
+    approaches: Option<ApproachSettings>,
     registry: &dyn ToolRegistry,
     discovered: &mut DiscoveredTools,
-) -> Option<Arc<dyn ContextProvider>> {
-    let (catalog, errors) = SkillCatalog::discover(config?).await;
+) -> Option<DiscoveredSkills> {
+    let config = config?;
+    let fingerprint = rusty_skills::fingerprint(config).await;
+    let (catalog, errors) = SkillCatalog::discover(config).await;
     for error in &errors {
         tracing::warn!(error = %error, "skills: skipping unreadable skill");
     }
-    let catalog = Arc::new(catalog);
     tracing::debug!(skills = catalog.len(), "skills: catalog ready");
+    let settings = approaches.unwrap_or_default();
+    let guides_on =
+        approaches.is_some() || !rusty_skills::approach_index(&catalog, settings).is_empty();
+    let handle = CatalogHandle::new(Arc::new(catalog));
 
-    for executor in rusty_skills::tools::skill_tools(catalog.clone()) {
+    let mut executors = rusty_skills::tools::skill_tools(handle.clone());
+    if guides_on {
+        executors.extend(rusty_skills::tools::approach_tools(
+            handle.clone(),
+            !settings.host_find,
+        ));
+    }
+    for executor in executors {
         let descriptor = register_tool(registry, executor);
         discovered
             .capabilities
             .push(discovered_capability(descriptor));
     }
-    Some(Arc::new(SkillsContextProvider::new(catalog)))
+    let refresher = guides_on.then(|| {
+        Arc::new(super::approaches::CatalogRefresher::new(
+            config.clone(),
+            settings,
+            handle.clone(),
+            fingerprint,
+            &errors,
+        )) as Arc<dyn ApproachRefresher>
+    });
+    Some(DiscoveredSkills {
+        provider: Arc::new(SkillsContextProvider::new(handle)),
+        refresher,
+    })
 }
 
 /// The root agent's toolset, restricted by the execution policy.
@@ -193,6 +232,29 @@ pub(super) fn root_toolset(
         );
     }
     toolset
+}
+
+/// Lets a spawned child be granted the tools named in `names`, among those
+/// still enabled after the execution policy.
+pub(super) fn mark_delegatable(toolset: &mut AgentToolset, names: &[String]) {
+    for capability in toolset.tools.values_mut() {
+        if capability.policy.enabled && names.contains(&capability.descriptor.name) {
+            capability.delegatable = true;
+        }
+    }
+}
+
+pub(super) fn mark_ask(toolset: &mut AgentToolset, names: &[String]) {
+    for capability in toolset.tools.values_mut() {
+        let allowed = matches!(
+            capability.policy.permission,
+            rusty_protocol::tools::PermissionMode::Allow
+        );
+        if capability.policy.enabled && allowed && names.contains(&capability.descriptor.name) {
+            capability.policy.permission = rusty_protocol::tools::PermissionMode::Ask;
+            capability.delegatable = false;
+        }
+    }
 }
 
 /// `.toolset()` already fixed its policy before MCP servers and skills were
@@ -291,4 +353,88 @@ pub(super) async fn apply_session_defaults(
         client.send(profile.command()).await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn capability(name: &str, enabled: bool) -> (ToolId, ToolCapability) {
+        let (id, mut capability) = discovered_capability(ToolDescriptor {
+            id: rusty_tool_api::ToolId::new(name),
+            name: name.to_string(),
+            description: String::new(),
+            input_schema: serde_json::json!({"type": "object"}),
+        });
+        capability.policy.enabled = enabled;
+        (id, capability)
+    }
+
+    #[test]
+    fn only_named_enabled_tools_become_delegatable() {
+        let mut toolset = AgentToolset {
+            tools: [
+                capability("read_file", true),
+                capability("write_file", true),
+                capability("investigation", false),
+            ]
+            .into_iter()
+            .collect(),
+        };
+        mark_delegatable(
+            &mut toolset,
+            &["read_file".to_string(), "investigation".to_string()],
+        );
+        let delegatable = |name: &str| {
+            toolset
+                .tools
+                .values()
+                .find(|c| c.descriptor.name == name)
+                .unwrap()
+                .delegatable
+        };
+        assert!(delegatable("read_file"));
+        assert!(!delegatable("write_file"));
+        assert!(
+            !delegatable("investigation"),
+            "a tool the policy turned off stays off"
+        );
+    }
+
+    #[test]
+    fn ask_tools_ask_and_stay_with_the_parent() {
+        use rusty_protocol::tools::PermissionMode;
+        let mut toolset = AgentToolset {
+            tools: [
+                capability("debug_start", true),
+                capability("debug", true),
+                capability("run_command", false),
+            ]
+            .into_iter()
+            .collect(),
+        };
+        let names = ["debug_start".to_string(), "run_command".to_string()];
+        mark_delegatable(&mut toolset, &names);
+        mark_ask(&mut toolset, &names);
+        let find = |name: &str| {
+            toolset
+                .tools
+                .values()
+                .find(|c| c.descriptor.name == name)
+                .unwrap()
+        };
+        assert!(matches!(
+            find("debug_start").policy.permission,
+            PermissionMode::Ask
+        ));
+        assert!(!find("debug_start").delegatable);
+        assert!(matches!(
+            find("debug").policy.permission,
+            PermissionMode::Allow
+        ));
+        assert!(
+            !find("run_command").policy.enabled,
+            "a disabled tool stays disabled"
+        );
+    }
 }

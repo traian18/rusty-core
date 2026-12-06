@@ -256,6 +256,7 @@ async fn request_response_round_trips() {
             },
             mcp_servers: Vec::new(),
             skills: None,
+            approaches: None,
         },
     };
     write_request(&mut client_in_write, &request).await;

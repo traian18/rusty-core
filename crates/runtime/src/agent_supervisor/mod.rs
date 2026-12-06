@@ -78,7 +78,17 @@ pub enum SupervisorError {
     ChildResultLost(AgentId),
     #[error("child behavior: {0}")]
     ChildBehavior(#[from] rusty_agent_core::behavior::ChildPolicyError),
+    #[error(
+        "child {0:?} is still running with the live target's tools ({live}); one child drives the target at a time: await or cancel it first",
+        live = LIVE_TARGET_TOOLS.join(", ")
+    )]
+    LiveTargetBusy(AgentId),
 }
+
+/// The tools that drive a running program (a debugger, a tracer). Only one
+/// child of a parent may hold them at a time, so two subagents never fight
+/// over the same live target.
+pub const LIVE_TARGET_TOOLS: &[&str] = &["debug", "trace"];
 
 #[derive(Clone)]
 pub struct AgentSupervisor {
@@ -94,6 +104,9 @@ pub struct AgentSupervisor {
     /// Decides the behavior profile each spawned child starts with. Shared
     /// by every clone of this supervisor, so replacing it applies session-wide.
     child_behavior: Arc<StdRwLock<Arc<dyn ChildBehaviorResolver>>>,
+    /// Held from the live-target check to registration when spawning a child
+    /// with live-target tools, so two such spawns cannot both pass the check.
+    live_spawn: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AgentSupervisor {
@@ -107,6 +120,7 @@ impl AgentSupervisor {
             child_workspaces: Arc::new(RwLock::new(HashMap::new())),
             agent_tokens: Arc::new(StdRwLock::new(HashMap::new())),
             child_behavior: Arc::new(StdRwLock::new(Arc::new(PolicyChildBehaviorResolver))),
+            live_spawn: Arc::default(),
         }
     }
 

@@ -87,6 +87,11 @@ pub enum RpcRequestBody {
         /// heard of skills gets exactly the behavior it did before.
         #[serde(default)]
         skills: Option<SkillsSpec>,
+        /// Bounds on approach guide delivery. `None` uses the defaults
+        /// (host delivery on, 3 deliveries or 3,000 tokens per agent per
+        /// run); guides exist only when `skills` finds some.
+        #[serde(default)]
+        approaches: Option<crate::approaches::ApproachSettings>,
     },
     /// Idempotent, revision-aware session mutation.
     Mutate {

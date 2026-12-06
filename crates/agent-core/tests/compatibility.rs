@@ -58,6 +58,7 @@ fn behavior_profile_and_state_round_trip_through_public_apis() {
             metadata: Value::Null,
         }],
         max_continuations: 3,
+        progress_continuations: 0,
         on_exhausted: None,
     });
 

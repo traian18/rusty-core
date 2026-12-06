@@ -11,6 +11,10 @@ The compile-time plugin trait cannot be used by someone who only wants to teach 
 procedure. A skill is text. The model pays for its full instructions only when it needs them: the
 system prompt lists names and descriptions, and the tools load the rest.
 
+Approach guides are skills of kind `approach`: short texts on how to approach one kind of problem
+(debugging a failing check, an architecture decision, splitting a long function). Eight starter
+guides are embedded in the crate (`bundled/`), and any folder overrides one by name.
+
 ## How it works
 
 1. `catalog` walks the skills folders and builds an in-memory `SkillCatalog`; `skill` and
@@ -18,10 +22,22 @@ system prompt lists names and descriptions, and the tools load the rest.
 2. `provider::SkillsContextProvider` adds each skill's name and description to the system prompt.
 3. `tools::load` returns a skill's instructions; `tools::read` returns a file the skill references,
    with the allowed-tools list the skill declares.
+4. Sources layer from lowest to highest precedence: bundled, user, workspace, explicit roots, then
+   labelled layers (`SkillsConfig::from_spec` maps the wire `SkillsSpec`). Two repository layers
+   defining one guide is reported; repository guides are scoped to their repository.
+5. `approach` reads a guide's `kind`, `title`, `triggers` (`signal:<kind>`, `guideline:<rule>`),
+   `languages`, `paths`, `priority` and `version`. `approach_index` builds a run's
+   `ApproachIndex` of in-scope guides; `approach_catalog_prompt` lists them in their own section,
+   capped at 1,500 tokens by priority.
+6. `tools::approach_load` returns a guide by id (an unknown id is a status with the closest ids)
+   with an `ApproachDelivered` hint; `tools::approach_find` ranks guides for a described situation
+   by shared words (`ranking`). `fingerprint` lets a host rediscover only when files changed.
 
 ## Key types and concepts
 
-- **Skill**: name, description, allowed tools, instructions and files.
+- **Skill**: name, description, allowed tools, instructions and files; `approach` when it is a
+  guide.
+- **`ApproachMeta`**: a guide's title, triggers, scope, priority and version.
 - **`SkillCatalog`**: the skills found, by name.
 - **`SkillsContextProvider`**: puts the catalog in the prompt.
 
@@ -37,6 +53,8 @@ model calls skill.read { name: "pdf-report", path: "template.tex" }
 
 - `SkillCatalog`, `SkillsConfig`, `SkillsContextProvider`, `skill_tools` (the `skill.load` and `skill.read`
   executors) and `SkillError`.
+- `approach_tools` (`approach.load`, `approach.find`), `approach_index`, `approach_catalog_prompt`,
+  `fingerprint`, `bundled::skills`, `ApproachMeta`, `estimate_tokens`, `body_hash`.
 
 ## Errors
 
@@ -55,6 +73,7 @@ Parsing, discovery and tool tests use temporary skill folders. Run `cargo test -
 ## In the workspace
 
 - **Depends on:** `rusty-context`, `rusty-protocol`, `rusty-tool-api`, `rusty-workspace`
+  (tests: `rusty-supervision`, to check guide triggers)
 - **Used by:** `rusty-engine`
 
 ## Must never
@@ -62,3 +81,4 @@ Parsing, discovery and tool tests use temporary skill folders. Run `cargo test -
 - Execute a skill's files.
 - Read outside a skill's directory.
 - Put a skill's full instructions in every prompt.
+- Copy published text into a bundled guide; guides are original distillations.

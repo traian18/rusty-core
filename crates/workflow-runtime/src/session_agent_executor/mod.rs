@@ -7,6 +7,7 @@
 //! the existing approval flow is reused as-is.
 
 mod answer_text;
+mod approaches;
 mod conversation;
 mod failure;
 mod profile;
@@ -125,10 +126,19 @@ impl IsolatedSessionAgentExecutor {
         let native_schema = self.native_schema(&request)?;
         let profile = self.step_profile(&request)?;
         let tools = self.step_tools(&request);
+        let approaches = self.step_approaches(&request).await;
         let session = self.open_session(&request, &tools, watchdog.as_ref())?;
+        let guides = approaches
+            .as_ref()
+            .map(|approaches| approaches.guides.clone())
+            .unwrap_or_default();
+        if let Some(approaches) = approaches {
+            approaches.install(&session.runtime);
+        }
         let options = PromptOptions {
             native_schema,
             research: tools.research,
+            guides,
         };
         let mut conversation = Conversation::new(self, &request, context, usage, session, watchdog);
         conversation.research = tools.research;

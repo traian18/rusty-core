@@ -106,11 +106,13 @@ impl ToolExecutor for McpToolExecutor {
                 call_id,
                 is_error: result.is_error.unwrap_or(false),
                 output: call_result_to_output(&result),
+                hints: Vec::new(),
             }),
             Err(err) => Ok(ToolResult {
                 call_id,
                 output: json!({ "error": err.to_string() }),
                 is_error: true,
+                hints: Vec::new(),
             }),
         }
     }

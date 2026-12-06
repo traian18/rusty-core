@@ -45,6 +45,8 @@ pub struct AgentStepRequest {
     pub journal: Option<String>,
     /// Whether, and how, the step may ask for research.
     pub research: rusty_workflow_core::ResearchPolicy,
+    /// Approach guide ids the step's first message carries.
+    pub approaches: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -86,6 +86,7 @@ impl ToolExecutor for OperationTool {
             call_id: name.into(),
             output,
             is_error,
+            hints: Vec::new(),
         })
     }
 }

@@ -70,11 +70,13 @@ impl ToolExecutor for GitDiffTool {
                 call_id: "git.diff".to_string(),
                 output: serde_json::Value::Object(fields),
                 is_error: false,
+                hints: Vec::new(),
             }),
             Err(message) => Ok(ToolResult {
                 call_id: "git.diff".to_string(),
                 output: json!({ "error": message }),
                 is_error: true,
+                hints: Vec::new(),
             }),
         }
     }

@@ -40,6 +40,8 @@ enum Behavior {
     /// Start a tool call that sends nothing for this long (a long command, or
     /// one waiting for approval), then complete it and return `Value`.
     SlowTool(Duration, Value),
+    /// Wait for the user's steer message, record its text, then return `Value`.
+    AwaitSteer(Value),
 }
 
 fn agent_event(event: rusty_protocol::events::AgentEvent) -> StepSignal {
@@ -96,6 +98,7 @@ struct ScriptedAgent {
     behaviors: Mutex<VecDeque<Behavior>>,
     requests: Mutex<Vec<AgentStepRequest>>,
     decisions: Mutex<Vec<(String, bool)>>,
+    steers: Mutex<Vec<String>>,
 }
 
 impl ScriptedAgent {
@@ -154,6 +157,11 @@ impl AgentStepExecutor for ScriptedAgent {
             }
             Behavior::Gate(gate, value) => {
                 gate.notified().await;
+                value
+            }
+            Behavior::AwaitSteer(value) => {
+                let input = context.steers.recv().await.expect("a steer message");
+                self.steers.lock().unwrap().push(input.text);
                 value
             }
             Behavior::Tools(calls, value) => {
@@ -729,6 +737,32 @@ async fn permission_requests_are_surfaced_and_resolved_through_the_handle() {
         }
     }
     assert!(saw_request);
+}
+
+#[tokio::test]
+async fn steer_messages_reach_the_running_steps_agent() {
+    let agent = ScriptedAgent::new(vec![
+        Behavior::AwaitSteer(report("completed")),
+        ok(report("completed")),
+    ]);
+    // Sent at once, it may arrive before the step's agent exists: it is held until then.
+    let handle = runner(agent.clone())
+        .start(run_id("steer"), input())
+        .unwrap();
+    handle
+        .steer(rusty_protocol::commands::UserInput {
+            text: "only touch the parser".into(),
+            attachments: vec![],
+        })
+        .await
+        .unwrap();
+
+    let output = handle.wait().await.unwrap();
+    assert_eq!(output.state.status, OrchestrationStatus::Completed);
+    assert_eq!(
+        *agent.steers.lock().unwrap(),
+        vec!["only touch the parser".to_string()]
+    );
 }
 
 #[tokio::test]
@@ -3635,3 +3669,5 @@ async fn without_a_host_for_subflows_the_node_fails_clearly() {
         .unwrap();
     assert_eq!(output.result.error.unwrap().code, "subflows_unavailable");
 }
+
+mod approaches;

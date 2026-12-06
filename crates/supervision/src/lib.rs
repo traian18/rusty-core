@@ -30,7 +30,9 @@ pub use attempts::repeated_bad_attempt;
 pub use limits::{Limits, Threshold};
 pub use monitor::MonitorState;
 pub use signal::{Level, Signal, SignalKind};
-pub use text::{error_count, output_text, preview_text};
+pub use text::{
+    error_count, file_argument, is_check, is_edit, lead_not_done, output_text, preview_text,
+};
 pub use tokens::prompt_tokens;
 
 #[cfg(test)]

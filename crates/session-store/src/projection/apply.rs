@@ -68,7 +68,12 @@ pub(super) fn apply_event(
         | AgentEvent::ModelRequestPrepared { .. }
         | AgentEvent::ProfileChanged { .. }
         | AgentEvent::SupervisionSignal { .. }
-        | AgentEvent::SupervisorAdvised { .. } => {}
+        | AgentEvent::SupervisorAdvised { .. }
+        | AgentEvent::UserInputDelivered { .. }
+        | AgentEvent::ApproachCatalogReady { .. }
+        | AgentEvent::ApproachGuideDelivered { .. }
+        | AgentEvent::ApproachGuideWithheld { .. }
+        | AgentEvent::ApproachGuideOutcome { .. } => {}
     }
     Ok(())
 }

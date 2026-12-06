@@ -1,7 +1,6 @@
-use std::sync::Arc;
-
-use crate::SkillCatalog;
+use crate::CatalogHandle;
 use async_trait::async_trait;
+use rusty_protocol::tools::ToolHint;
 use rusty_tool_api::{
     CancellationToken, ToolDescriptor, ToolError, ToolExecutor, ToolId, ToolInput, ToolResult,
 };
@@ -27,12 +26,14 @@ pub struct LoadInput {
 /// advertises only names and descriptions, and this tool is how the model
 /// pays for the body of the one skill it actually needs.
 pub struct SkillLoadTool {
-    catalog: Arc<SkillCatalog>,
+    catalog: CatalogHandle,
 }
 
 impl SkillLoadTool {
-    pub fn new(catalog: Arc<SkillCatalog>) -> Self {
-        Self { catalog }
+    pub fn new(catalog: impl Into<CatalogHandle>) -> Self {
+        Self {
+            catalog: catalog.into(),
+        }
     }
 }
 
@@ -67,12 +68,9 @@ impl ToolExecutor for SkillLoadTool {
         // fault, so it comes back as a logical error the model can read and
         // recover from — the same stance `fs.read` and `McpToolExecutor`
         // take. Listing what *is* available turns a dead end into a retry.
-        let Some(skill) = self.catalog.get(&input.name) else {
-            let available: Vec<&str> = self
-                .catalog
-                .iter()
-                .map(|skill| skill.name.as_str())
-                .collect();
+        let catalog = self.catalog.current();
+        let Some(skill) = catalog.get(&input.name) else {
+            let available: Vec<&str> = catalog.iter().map(|skill| skill.name.as_str()).collect();
             return Ok(error_result(format!(
                 "no skill named {:?}. Available skills: {}",
                 input.name,
@@ -104,6 +102,18 @@ impl ToolExecutor for SkillLoadTool {
                 "allowed_tools": skill.allowed_tools,
             }),
             is_error: false,
+            // Loading an approach guide this way counts as delivering it,
+            // the same as `approach.load`.
+            hints: skill
+                .approach
+                .as_ref()
+                .map(|meta| ToolHint::ApproachDelivered {
+                    id: skill.name.clone(),
+                    version: meta.version,
+                    condensed: false,
+                })
+                .into_iter()
+                .collect(),
         })
     }
 }
@@ -113,5 +123,6 @@ fn error_result(message: String) -> ToolResult {
         call_id: SKILL_LOAD.to_string(),
         output: json!({ "error": message }),
         is_error: true,
+        hints: Vec::new(),
     }
 }

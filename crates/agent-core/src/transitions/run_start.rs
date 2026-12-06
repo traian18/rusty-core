@@ -79,6 +79,7 @@ impl Agent {
             effects.extend(self.apply_switch(profile, library));
         }
         self.state.behavior.reset_run();
+        effects.extend(self.start_run_approaches());
         let from = self.state.status;
         let run_id = self.next_run_id();
         let message_id = self.next_message_id();

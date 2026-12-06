@@ -3,6 +3,7 @@
 //! The builder only collects configuration; `assembly` holds the steps
 //! [`SessionBuilder::start`] runs and `handle` the live session API.
 
+mod approaches;
 mod assembly;
 mod handle;
 
@@ -85,6 +86,12 @@ struct PendingIntegration {
 /// Fluent builder for direct or registry-backed sessions.
 pub struct SessionBuilder {
     execution_policy: Option<rusty_protocol::tools::ExecutionPolicy>,
+    /// Registered tools a spawned child may be granted (see
+    /// [`delegatable_tools`](Self::delegatable_tools)).
+    delegatable_tools: Vec<String>,
+    /// Registered tools that ask the user before each call (see
+    /// [`ask_tools`](Self::ask_tools)).
+    ask_tools: Vec<String>,
     backend: Option<Arc<dyn ExecutionBackend>>,
     integration: Option<PendingIntegration>,
     integrations: Arc<IntegrationRegistry>,
@@ -120,6 +127,8 @@ pub struct SessionBuilder {
     /// Skill directories to scan at [`start`](Self::start) — see
     /// [`skills`](Self::skills). `None` disables skills entirely.
     skills: Option<SkillsConfig>,
+    /// Approach guide settings — see [`approaches`](Self::approaches).
+    approaches: Option<rusty_protocol::approaches::ApproachSettings>,
     /// Orchestration support for the started session — see
     /// [`orchestration`](Self::orchestration).
     orchestration: Option<crate::orchestration::OrchestrationConfig>,
@@ -149,6 +158,8 @@ impl SessionBuilder {
     pub fn with_integrations(integrations: Arc<IntegrationRegistry>) -> Self {
         Self {
             execution_policy: None,
+            delegatable_tools: Vec::new(),
+            ask_tools: Vec::new(),
             backend: None,
             integration: None,
             integrations,
@@ -164,6 +175,7 @@ impl SessionBuilder {
             mcp_servers: Vec::new(),
             optional_mcp_servers: Default::default(),
             skills: None,
+            approaches: None,
             orchestration: None,
             secret_shield_policy: crate::secret_shield::SecretShieldPolicy::Mask,
             profiles: None,
@@ -235,19 +247,26 @@ impl SessionBuilder {
             &mut discovered,
         )
         .await?;
-        let skills_provider = assembly::discover_skills(
+        let skills = assembly::discover_skills(
             self.skills.as_ref(),
+            self.approaches,
             tool_registry.as_ref(),
             &mut discovered,
         )
         .await;
+        let (skills_provider, approach_refresher) = match skills {
+            Some(skills) => (Some(skills.provider), skills.refresher),
+            None => (None, None),
+        };
 
-        let root_toolset = assembly::root_toolset(
+        let mut root_toolset = assembly::root_toolset(
             self.root_toolset,
             discovered,
             tool_registry.as_ref(),
             self.execution_policy.as_ref(),
         );
+        assembly::mark_delegatable(&mut root_toolset, &self.delegatable_tools);
+        assembly::mark_ask(&mut root_toolset, &self.ask_tools);
         let backend = Arc::new(crate::secret_shield::SecretShieldBackend::new(
             backend,
             self.secret_shield_policy,
@@ -293,6 +312,9 @@ impl SessionBuilder {
         runtime.integrations.extend_from(&self.integrations)?;
         if let Some(resolver) = self.child_behavior_resolver {
             runtime.set_child_behavior_resolver(resolver);
+        }
+        if let Some(refresher) = approach_refresher {
+            runtime.set_approach_refresher(refresher);
         }
         let session_id = runtime.session_id;
 

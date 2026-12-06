@@ -108,6 +108,7 @@ mod tests {
                 call_id: "example.echo".to_string(),
                 output: input.arguments,
                 is_error: false,
+                hints: Vec::new(),
             })
         }
     }

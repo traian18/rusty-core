@@ -163,6 +163,7 @@ fn call_and_complete(agent: &mut Agent, run_id: RunId, tool: &str) -> Vec<AgentE
             call_id,
             output: json!("ok"),
             is_error: false,
+            hints: Vec::new(),
         },
     })
 }

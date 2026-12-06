@@ -244,8 +244,13 @@ fn event_variant_name(event: &AgentEvent) -> &'static str {
         AgentEvent::ProfileChanged { .. } => "ProfileChanged",
         AgentEvent::SupervisionSignal { .. } => "SupervisionSignal",
         AgentEvent::SupervisorAdvised { .. } => "SupervisorAdvised",
+        AgentEvent::UserInputDelivered { .. } => "UserInputDelivered",
         AgentEvent::CompletionGateEvaluated { .. } => "CompletionGateEvaluated",
         AgentEvent::ModelRequestPrepared { .. } => "ModelRequestPrepared",
+        AgentEvent::ApproachCatalogReady { .. } => "ApproachCatalogReady",
+        AgentEvent::ApproachGuideDelivered { .. } => "ApproachGuideDelivered",
+        AgentEvent::ApproachGuideWithheld { .. } => "ApproachGuideWithheld",
+        AgentEvent::ApproachGuideOutcome { .. } => "ApproachGuideOutcome",
     }
 }
 
@@ -323,7 +328,12 @@ fn event_matches_pattern(event: &AgentEvent, pattern: &EventPattern) -> bool {
         | AgentEvent::ModelRequestPrepared { .. }
         | AgentEvent::ProfileChanged { .. }
         | AgentEvent::SupervisionSignal { .. }
-        | AgentEvent::SupervisorAdvised { .. } => true,
+        | AgentEvent::SupervisorAdvised { .. }
+        | AgentEvent::UserInputDelivered { .. }
+        | AgentEvent::ApproachCatalogReady { .. }
+        | AgentEvent::ApproachGuideDelivered { .. }
+        | AgentEvent::ApproachGuideWithheld { .. }
+        | AgentEvent::ApproachGuideOutcome { .. } => true,
     }
 }
 

@@ -86,6 +86,7 @@ impl ToolExecutor for FakeToolExecutor {
             call_id: "fake-call-id".to_string(),
             output: serde_json::json!({"message": "fake result"}),
             is_error: false,
+            hints: Vec::new(),
         })
     }
 }

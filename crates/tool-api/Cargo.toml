@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 async-trait = { workspace = true }
+rusty-protocol = { path = "../protocol" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 schemars = { workspace = true, features = ["derive"] }

@@ -336,6 +336,9 @@ fn skills_spec(
         include_user_dir: user,
         include_workspace_dir: true,
         roots: dirs,
+        include_bundled: false,
+        layers: Vec::new(),
+        languages: Vec::new(),
     })
 }
 
@@ -494,6 +497,7 @@ async fn create_session(client: &mut HarnessClient, args: CreateArgs) -> Result<
                 toolset,
                 mcp_servers,
                 skills: args.skills,
+                approaches: None,
             },
         )
         .await?;

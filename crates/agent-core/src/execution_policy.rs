@@ -48,6 +48,15 @@ pub fn allows_tool(policy: &ExecutionPolicy, name: &str) -> bool {
     if is_command_tool(name) {
         return allows_command_execution(policy);
     }
+    // The debugger and the tracer start the program (and the debugger runs
+    // expressions inside it): commands in all but name, so they need the
+    // command grants and their own.
+    if matches!(name, "debug" | "debug_start") {
+        return enabled(policy, "debug") && allows_command_execution(policy);
+    }
+    if matches!(name, "trace" | "trace_start") {
+        return enabled(policy, "trace") && allows_command_execution(policy);
+    }
     tool_permission(name).is_some_and(|permission| enabled(policy, permission))
 }
 
@@ -92,6 +101,10 @@ fn tool_permission(name: &str) -> Option<&'static str> {
         | "workflow_catalog" | "repo_context" | "repo_wiki" | "spec_context" => Some("read_file"),
         "write_file" | "edit_file" | "fs.edit" => Some("write_file"),
         "save_workflow" => Some("save_workflow"),
+        // Writes only its own case files under .rusty/investigations, in any mode.
+        "investigation" => Some("investigation"),
+        // Reads executables without running them, in any mode.
+        "binary" => Some("binary"),
         "list_files" => Some("list_files"),
         "search_codebase" | "workspace.search" => Some("search_codebase"),
         "web_search" | "web_fetch" | "web_extract" => Some("web_search"),

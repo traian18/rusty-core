@@ -76,6 +76,7 @@ impl ToolExecutor for SearchTool {
                     call_id: "workspace.search".to_string(),
                     output: json!({ "results": content, "match_count": result.total_count }),
                     is_error: false,
+                    hints: Vec::new(),
                 })
             }
             Err(e) => {
@@ -84,6 +85,7 @@ impl ToolExecutor for SearchTool {
                     call_id: "workspace.search".to_string(),
                     output: json!({ "error": e.to_string() }),
                     is_error: true,
+                    hints: Vec::new(),
                 })
             }
         }

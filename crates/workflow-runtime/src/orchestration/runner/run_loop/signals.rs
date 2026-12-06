@@ -33,6 +33,7 @@ impl RunLoop {
             }
             StepSignal::Delegated(delegated) => {
                 active.delegated = Some(delegated);
+                self.forward_steers();
                 Ok(())
             }
             StepSignal::Usage(usage) => {

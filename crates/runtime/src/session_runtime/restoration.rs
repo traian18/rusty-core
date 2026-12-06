@@ -77,6 +77,7 @@ fn restored_agent(session_id: SessionId, stored: StoredAgentState) -> Result<Age
             // A restored session has no surviving backend task.
             backend_in_flight: false,
             queued_inputs: Default::default(),
+            pending_steers: Default::default(),
             pending_tools: stored
                 .pending_tools
                 .into_iter()
@@ -95,6 +96,7 @@ fn restored_agent(session_id: SessionId, stored: StoredAgentState) -> Result<Age
             depth: stored.depth,
             behavior,
             pending_profile: None,
+            approaches: Default::default(),
             consecutive_tool_timeouts: 0,
         },
         backend: stored.backend,

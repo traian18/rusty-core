@@ -178,6 +178,7 @@ impl HarnessRpcHandler {
             toolset,
             mcp_servers,
             skills,
+            approaches,
         } = request;
         let mut builder = match self
             .harness
@@ -202,6 +203,9 @@ impl HarnessRpcHandler {
         }
         if let Some(spec) = skills {
             builder = builder.skills(skills_config_from_spec(spec, &workspace_root));
+        }
+        if let Some(settings) = approaches {
+            builder = builder.approaches(settings);
         }
         let workspace = Arc::new(FsWorkspace::new(workspace_root));
         match builder.toolset(toolset, workspace).start().await {
@@ -482,21 +486,9 @@ fn mcp_config_from_spec(spec: McpServerSpec) -> McpServerConfig {
     }
 }
 
-/// Converts the wire-serializable [`SkillsSpec`] into the engine's real
-/// `SkillsConfig`.
-///
-/// The workspace root comes from `CreateSession`'s own field rather than
-/// from the spec: the client already named it there, and letting the skills
-/// spec carry a second one would let a client point skill discovery at a
-/// directory it isn't otherwise allowed to name.
+/// See [`SkillsConfig::from_spec`].
 fn skills_config_from_spec(spec: SkillsSpec, workspace_root: &std::path::Path) -> SkillsConfig {
-    SkillsConfig {
-        workspace_root: spec
-            .include_workspace_dir
-            .then(|| workspace_root.to_path_buf()),
-        include_user_dir: spec.include_user_dir,
-        extra_roots: spec.roots,
-    }
+    SkillsConfig::from_spec(spec, workspace_root)
 }
 
 fn wire_status(status: SessionStatus) -> SessionStatusWire {
@@ -559,6 +551,7 @@ struct NewSession {
     toolset: rusty_protocol::tools::AgentToolset,
     mcp_servers: Vec<McpServerSpec>,
     skills: Option<SkillsSpec>,
+    approaches: Option<rusty_protocol::approaches::ApproachSettings>,
 }
 
 fn wire_snapshot(snapshot: rusty_runtime::session_client::SessionSnapshot) -> SessionSnapshotWire {
@@ -590,6 +583,8 @@ impl RpcHandler for HarnessRpcHandler {
                 toolset,
                 mcp_servers,
                 skills,
+                approaches,
+                ..
             } => {
                 let request = NewSession {
                     execution_policy,
@@ -599,6 +594,7 @@ impl RpcHandler for HarnessRpcHandler {
                     toolset,
                     mcp_servers,
                     skills,
+                    approaches,
                 };
                 self.create_session(request).await
             }

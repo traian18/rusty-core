@@ -831,3 +831,63 @@ fn all_event_variants_roundtrip() {
         );
     }
 }
+
+// -----------------------------------------------------------------------
+// Approach guides
+// -----------------------------------------------------------------------
+
+#[test]
+fn approach_events_round_trip_with_snake_case_labels() {
+    let events = vec![
+        AgentEvent::ApproachCatalogReady {
+            guides: 8,
+            problems: vec![CatalogProblem {
+                path: "/w/.rusty/skills/bad/SKILL.md".into(),
+                reason: "missing field `description`".into(),
+            }],
+        },
+        AgentEvent::ApproachGuideDelivered {
+            id: "debug-failing-check".into(),
+            version: 3,
+            source: ApproachSource::Bundled,
+            trigger: DeliveryTrigger::Signal,
+            detail: "checks_without_progress".into(),
+            tokens: 420,
+            condensed: false,
+            text: "[approach guide: debug-failing-check v3]".into(),
+        },
+        AgentEvent::ApproachGuideWithheld {
+            id: "refactor-safely".into(),
+            trigger: DeliveryTrigger::Guideline,
+            reason: WithheldReason::Budget,
+        },
+        AgentEvent::ApproachGuideOutcome {
+            id: "debug-failing-check".into(),
+            version: 3,
+            hash: "abc".into(),
+            trigger: DeliveryTrigger::Signal,
+            model: Some("small".into()),
+            outcome: RunOutcomeKind::Stalled,
+            failed_checks_after: 2,
+            signals_after: 1,
+        },
+    ];
+    for event in events {
+        let json = serde_json::to_value(&event).expect("serialize");
+        let back: AgentEvent = serde_json::from_value(json.clone()).expect("deserialize");
+        assert_eq!(serde_json::to_value(&back).unwrap(), json);
+    }
+
+    let delivered = serde_json::to_value(AgentEvent::ApproachGuideWithheld {
+        id: "x".into(),
+        trigger: DeliveryTrigger::Model,
+        reason: WithheldReason::AlreadyDelivered,
+    })
+    .unwrap();
+    assert_eq!(
+        delivered,
+        serde_json::json!({"ApproachGuideWithheld": {
+            "id": "x", "trigger": "model", "reason": "already_delivered"
+        }})
+    );
+}

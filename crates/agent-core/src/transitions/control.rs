@@ -43,6 +43,8 @@ impl Agent {
 
         self.state.status = AgentStatus::Cancelled;
         self.state.active_run = None;
+        // Steers not yet delivered belonged to this run; the host gives them back to the user.
+        self.drop_pending_steers();
         self.state.backend_in_flight = false;
         self.state.pending_tools.clear();
         self.state.pending_permissions.clear();
@@ -91,12 +93,14 @@ impl Agent {
         }
         match self.state.active_run {
             Some(run_id) => {
+                let mut effects = self.deliver_steers();
                 self.state.status = AgentStatus::WaitingForBackend;
                 let request = self.build_request(run_id, true);
-                vec![
+                effects.extend([
                     Self::state_changed(AgentStatus::Paused, AgentStatus::WaitingForBackend),
                     AgentEffect::ExecuteBackend { request },
-                ]
+                ]);
+                effects
             }
             None => {
                 self.state.status = AgentStatus::Idle;

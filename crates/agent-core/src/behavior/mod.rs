@@ -32,9 +32,9 @@ pub use rules::{
     RuleStop, ToolDecision, ToolEvent,
 };
 pub use state::{
-    AdviceState, BehaviorRestoreError, BehaviorState, CallStreak, EnteredFrom, ExecutedCall,
-    PendingAdvice, RunCounters, TurnPlan, ADVICE_COOLDOWN_CALLS, FINAL_TURN_GRACE,
-    MAX_ADVICE_PER_RUN, MAX_ADVICE_SENDBACKS, MAX_SWITCHES_PER_RUN,
+    AdviceState, ApproachLedger, BehaviorRestoreError, BehaviorState, CallStreak, DeliveredGuide,
+    EnteredFrom, ExecutedCall, PendingAdvice, RunCounters, TurnPlan, ADVICE_COOLDOWN_CALLS,
+    FINAL_TURN_GRACE, MAX_ADVICE_PER_RUN, MAX_ADVICE_SENDBACKS, MAX_SWITCHES_PER_RUN,
 };
 
 /// JSON Schema of the profile document, for editors.

@@ -171,6 +171,7 @@ fn compiler_reports_every_issue_at_once() {
     profile.completion_gate = Some(CompletionGate {
         checks: Vec::new(),
         max_continuations: 1,
+        progress_continuations: 0,
         on_exhausted: None,
     });
     profile.children = ChildPolicy::Named {

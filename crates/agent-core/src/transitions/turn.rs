@@ -41,6 +41,7 @@ impl Agent {
     /// On success, returns the effects of `BeforeModelRequest` rules.
     pub(super) fn begin_turn(&mut self) -> Result<Vec<AgentEffect>, Vec<AgentEffect>> {
         let mut effects = Vec::new();
+        self.deliver_held_final(&mut effects);
         if let Some((profile, library)) = self.state.pending_profile.take() {
             effects.extend(self.apply_switch(profile, library));
             if self.state.status == AgentStatus::Failed {

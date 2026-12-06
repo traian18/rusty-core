@@ -105,6 +105,7 @@ async fn open_session(
                 toolset: args.toolset,
                 mcp_servers: args.mcp_servers,
                 skills: args.skills,
+                approaches: None,
             },
         )
         .await?;

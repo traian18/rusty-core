@@ -49,6 +49,7 @@
 //!   its steady-state operations (mailbox commands, cancellation, snapshots,
 //!   checkpoints) — everything a session does once it is already running.
 
+mod approaches;
 mod assembly;
 mod checkpoint;
 mod commands;
@@ -64,6 +65,7 @@ mod restoration;
 mod runner_spawn;
 mod types;
 
+pub use approaches::{ApproachRefresh, ApproachRefresher};
 pub use assembly::SessionHost;
 pub use event_bus::SessionEventBus;
 pub use lifecycle_retention::{is_lifecycle, LifecycleRecovery, LifecycleRetention};
@@ -176,6 +178,9 @@ pub struct SessionRuntime {
     /// isolated sessions sharing its backend and tools), so the host can
     /// still reach them -- e.g. to change a step's model mid-run.
     delegated: Mutex<std::collections::HashMap<SessionId, std::sync::Weak<SessionRuntime>>>,
+    /// Rebuilds the approach guide catalog before each prompt, when the host
+    /// installed one.
+    approaches: Mutex<Option<Arc<dyn ApproachRefresher>>>,
 }
 
 impl SessionRuntime {}

@@ -28,6 +28,9 @@ async fn catalog_from(root: &Path) -> Arc<SkillCatalog> {
         workspace_root: None,
         include_user_dir: false,
         extra_roots: vec![root.to_path_buf()],
+        include_bundled: false,
+        layers: Vec::new(),
+        languages: Vec::new(),
     };
     let (catalog, errors) = SkillCatalog::discover(&config).await;
     assert!(errors.is_empty(), "{errors:?}");
@@ -199,4 +202,129 @@ async fn read_can_page_through_a_large_file_by_line_range_and_byte_limit() {
     let past_end =
         read(json!({ "skill": "pdf-report", "path": "rules.md", "start_line": 101 })).await;
     assert!(past_end.is_error);
+}
+
+// ---------------------------------------------------------------------------
+// Approach guides
+// ---------------------------------------------------------------------------
+
+mod approaches {
+    use std::sync::Arc;
+
+    use rusty_protocol::tools::ToolHint;
+    use rusty_skills::tools::{approach_tools, ApproachFindTool, ApproachLoadTool, SkillLoadTool};
+    use rusty_skills::{SkillCatalog, SkillsConfig};
+    use rusty_tool_api::{CancellationToken, ToolExecutor, ToolInput};
+    use serde_json::json;
+
+    async fn bundled() -> Arc<SkillCatalog> {
+        let config = SkillsConfig::new()
+            .include_user_dir(false)
+            .include_bundled(true);
+        let (catalog, errors) = SkillCatalog::discover(&config).await;
+        assert!(errors.is_empty(), "{errors:?}");
+        Arc::new(catalog)
+    }
+
+    async fn run(
+        tool: &dyn ToolExecutor,
+        arguments: serde_json::Value,
+    ) -> rusty_tool_api::ToolResult {
+        tool.execute(ToolInput { arguments }, CancellationToken::new())
+            .await
+            .expect("execute")
+    }
+
+    #[tokio::test]
+    async fn load_returns_the_guide_with_a_delivery_hint() {
+        let tool = ApproachLoadTool::new(bundled().await);
+        let result = run(&tool, json!({ "id": "debug-failing-check" })).await;
+        assert!(!result.is_error);
+        assert_eq!(result.output["id"], "debug-failing-check");
+        assert_eq!(result.output["version"], 1);
+        assert!(result.output["text"].as_str().unwrap().contains("## Steps"));
+        assert_eq!(
+            result.hints,
+            vec![ToolHint::ApproachDelivered {
+                id: "debug-failing-check".into(),
+                version: 1,
+                condensed: false
+            }]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unknown_id_is_a_status_with_the_closest_ids() {
+        let tool = ApproachLoadTool::new(bundled().await);
+        let result = run(&tool, json!({ "id": "debug-failing-test" })).await;
+        assert!(!result.is_error);
+        assert_eq!(result.output["status"], "not_found");
+        assert_eq!(result.output["closest"][0], "debug-failing-check");
+        assert!(result.hints.is_empty());
+    }
+
+    #[tokio::test]
+    async fn find_returns_matches_without_bodies() {
+        let tool = ApproachFindTool::new(bundled().await);
+        let result = run(
+            &tool,
+            json!({ "situation": "the build still fails after my fix" }),
+        )
+        .await;
+        let matches = result.output["matches"].as_array().unwrap();
+        assert!(!matches.is_empty() && matches.len() <= 3);
+        assert_eq!(matches[0]["id"], "debug-failing-check");
+        assert!(matches[0].get("text").is_none());
+        assert!(result.hints.is_empty());
+
+        let none = run(&tool, json!({ "situation": "compose a sonnet" })).await;
+        assert!(none.output["matches"].as_array().unwrap().is_empty());
+        assert!(none.output["note"].as_str().unwrap().contains("11 guides"));
+    }
+
+    #[tokio::test]
+    async fn skill_load_of_a_guide_also_counts_as_delivery() {
+        let tool = SkillLoadTool::new(bundled().await);
+        let result = run(&tool, json!({ "name": "refactor-safely" })).await;
+        assert!(matches!(
+            result.hints.as_slice(),
+            [ToolHint::ApproachDelivered { id, .. }] if id == "refactor-safely"
+        ));
+    }
+
+    #[tokio::test]
+    async fn find_is_left_out_when_the_host_provides_it() {
+        let names = |tools: Vec<Arc<dyn ToolExecutor>>| {
+            tools
+                .iter()
+                .map(|tool| tool.descriptor().id.to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(approach_tools(bundled().await, true)),
+            ["approach.load", "approach.find"]
+        );
+        assert_eq!(
+            names(approach_tools(bundled().await, false)),
+            ["approach.load"]
+        );
+    }
+
+    /// Spec 0003 S3: the definitions fit the room the catalog cap keeps for them.
+    #[tokio::test]
+    async fn the_approach_tools_fit_their_room_in_the_cap() {
+        let tokens: usize = approach_tools(bundled().await, true)
+            .iter()
+            .map(|tool| {
+                let d = tool.descriptor();
+                rusty_skills::estimate_tokens(&format!(
+                    "{} {} {}",
+                    d.id.as_str(),
+                    d.description,
+                    d.input_schema
+                ))
+            })
+            .sum();
+        assert!(tokens <= rusty_skills::APPROACH_TOOLS_TOKENS, "{tokens}");
+    }
 }

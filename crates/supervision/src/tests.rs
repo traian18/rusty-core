@@ -322,3 +322,55 @@ fn a_plan_without_file_names_or_an_attempt_gives_no_plan_notes() {
         );
     }
 }
+
+#[test]
+fn a_check_failing_twice_triggers_guides_without_a_note() {
+    let limits = Limits::run();
+    let mut state = MonitorState::default();
+    let test = json!({ "command": "cargo test -p a" });
+    let other = json!({ "command": "cargo check" });
+    let first = state.on_tool_result(&limits, "run_check", &test, true, "1 failed");
+    assert!(first.is_empty());
+    // Another check passing in between does not reset this one.
+    state.on_tool_result(&limits, "run_check", &other, false, "ok");
+    let second = state.on_tool_result(&limits, "run_check", &test, true, "1 failed");
+    assert_eq!(
+        kinds(&second),
+        vec![(SignalKind::SameCheckFailed, Level::Note)]
+    );
+    assert!(second[0].note().is_none());
+    assert!(SignalKind::from_name("same_check_failed").is_some());
+    // Off for planners.
+    let mut planner = MonitorState::default();
+    for _ in 0..3 {
+        let signals = planner.on_tool_result(&Limits::planner(), "run_check", &test, true, "x");
+        assert!(signals
+            .iter()
+            .all(|s| s.kind != SignalKind::SameCheckFailed));
+    }
+}
+
+#[test]
+fn an_answer_that_opens_by_saying_it_is_not_done_is_not_done() {
+    use crate::lead_not_done;
+    // The 2026-12-05 exxora answers, which had no status line.
+    assert!(lead_not_done(
+        "**B0 remains incomplete.** I extended the draft contract."
+    ));
+    assert!(lead_not_done(
+        "**Phase 0 is not finished.** I advanced the contract."
+    ));
+    assert!(lead_not_done(
+        "B0 is closer, but it is not complete. The draft passes."
+    ));
+    assert!(lead_not_done("## Phase 0 isn’t done yet\n\nMore below."));
+    assert!(!lead_not_done(
+        "Fixed the incomplete validation in `parser.rs`. Tests pass."
+    ));
+    assert!(!lead_not_done(
+        "All done: the endpoint works.\n\nThe old flow is not complete anymore."
+    ));
+    assert!(!lead_not_done(
+        "The API is complete. Earlier, B0 is not complete was the status."
+    ));
+}

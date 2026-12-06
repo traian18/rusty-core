@@ -2,12 +2,16 @@
 //! usage and proposed final answers feed it; what reaches a level is
 //! announced as a `SupervisionSignal`, and a counter's note is added to the
 //! tool result. Only when the active profile turns `supervision.monitor` on.
+//! When approach guides are delivered by the host, the monitor also counts
+//! in every other run, but there its signals only trigger guides.
 
 use rusty_protocol::effects::AgentEffect;
 use rusty_protocol::events::AgentEvent;
 use rusty_protocol::tools::ToolCall;
 use rusty_protocol::usage::ModelUsage;
-use rusty_supervision::{preview_text, prompt_tokens, Level, Limits, Signal, SignalKind};
+use rusty_supervision::{
+    file_argument, is_check, preview_text, prompt_tokens, Level, Limits, Signal, SignalKind,
+};
 
 use crate::agent::Agent;
 
@@ -26,6 +30,22 @@ impl Agent {
 
     pub(super) fn monitor_enabled(&self) -> bool {
         self.monitor_limits().is_some()
+    }
+
+    /// The limits the monitor counts with: the profile's, or the default
+    /// ones when only approach guides need its signals.
+    fn counting_limits(&self) -> Option<Limits> {
+        self.monitor_limits()
+            .or_else(|| self.state.approaches.host_delivery().then(Limits::run))
+    }
+
+    /// Counts what outcomes are measured by: failed checks and signals.
+    fn count_for_outcomes(&mut self, tool: &str, has_error: bool, signals: &[Signal]) {
+        let ledger = &mut self.state.behavior.run.approaches;
+        if has_error && is_check(tool) {
+            ledger.failed_checks += 1;
+        }
+        ledger.signals += u32::try_from(signals.len()).unwrap_or(u32::MAX);
     }
 
     /// Hands the advise-level signals to the supervisor and announces them all.
@@ -47,7 +67,8 @@ impl Agent {
             .collect()
     }
 
-    /// A finished tool call: notes go on the result, every signal is announced.
+    /// A finished tool call: notes go on the result, every signal is announced,
+    /// and a guide a signal triggers is added to the result.
     pub(super) fn monitor_tool_result(
         &mut self,
         call: &ToolCall,
@@ -55,7 +76,7 @@ impl Agent {
         preview: &mut String,
         effects: &mut Vec<AgentEffect>,
     ) {
-        let Some(limits) = self.monitor_limits() else {
+        let Some(limits) = self.counting_limits() else {
             return;
         };
         let text = preview_text(preview);
@@ -66,17 +87,27 @@ impl Agent {
             has_error,
             &text,
         );
-        for signal in &signals {
-            if let Some(note) = signal.note() {
+        self.count_for_outcomes(&call.name, has_error, &signals);
+        let kinds = signal_names(&signals);
+        self.note_stall_signals(&kinds, false);
+        if self.monitor_enabled() {
+            for signal in &signals {
+                if let Some(note) = signal.note() {
+                    preview.push_str("\n\n[supervisor] ");
+                    preview.push_str(note);
+                }
+            }
+            let announced = self.route_signals(signals);
+            effects.extend(announced);
+            if let Some(steer) = self.take_background_steer() {
                 preview.push_str("\n\n[supervisor] ");
-                preview.push_str(note);
+                preview.push_str(&steer);
             }
         }
-        let announced = self.route_signals(signals);
-        effects.extend(announced);
-        if let Some(steer) = self.take_background_steer() {
-            preview.push_str("\n\n[supervisor] ");
-            preview.push_str(&steer);
+        let file = file_argument(&call.arguments);
+        if let Some(guide) = self.guides_for_signals(kinds, file.as_deref(), effects) {
+            preview.push_str("\n\n");
+            preview.push_str(&guide);
         }
     }
 
@@ -87,30 +118,55 @@ impl Agent {
             usage.cache_read_tokens.value(),
             usage.cache_write_tokens.value(),
         );
-        let (Some(limits), Some(tokens)) = (self.monitor_limits(), tokens) else {
+        let (Some(limits), Some(tokens)) = (self.counting_limits(), tokens) else {
             return Vec::new();
         };
         let signals = self.state.behavior.run.monitor.on_request(&limits, tokens);
-        self.route_signals(signals)
+        self.count_for_outcomes("", false, &signals);
+        self.hold_signals(signal_names(&signals));
+        if self.monitor_enabled() {
+            self.route_signals(signals)
+        } else {
+            Vec::new()
+        }
     }
 
     /// The model proposed a final answer: one that is not done is a decision
     /// point. Returns the announcements and, for an answer that is not done,
     /// why the supervisor should look at it.
     pub(super) fn monitor_final_answer(&mut self) -> (Vec<AgentEffect>, Option<String>) {
-        let Some(limits) = self.monitor_limits() else {
+        let Some(limits) = self.counting_limits() else {
             return (Vec::new(), None);
         };
-        let status = crate::behavior::final_status(&self.final_response_text());
+        let answer = self.final_response_text();
+        let mut status = crate::behavior::final_status(&answer);
+        // No status line: a chat answer that opens by saying it is not done is not done.
+        if status.is_empty() && rusty_supervision::lead_not_done(&answer) {
+            status = "incomplete".into();
+        }
         let signals = self
             .state
             .behavior
             .run
             .monitor
             .on_final_answer(&limits, &status);
+        self.count_for_outcomes("", false, &signals);
+        let kinds = signal_names(&signals);
+        self.note_stall_signals(&kinds, true);
+        self.hold_final_signals(kinds);
+        if !self.monitor_enabled() {
+            return (Vec::new(), None);
+        }
         let not_done = signals.first().map(|signal| signal.message.clone());
         (signals.into_iter().map(signal_effect).collect(), not_done)
     }
+}
+
+fn signal_names(signals: &[Signal]) -> Vec<String> {
+    signals
+        .iter()
+        .map(|signal| signal.kind.as_str().to_owned())
+        .collect()
 }
 
 fn signal_effect(signal: Signal) -> AgentEffect {

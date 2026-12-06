@@ -82,6 +82,7 @@ fn execute_node() -> OrchestrationNode {
                 structured_output: StructuredOutputMode::Require,
                 profile: None,
                 context_access: Default::default(),
+                approaches: Vec::new(),
             }),
         )
     }

@@ -78,6 +78,9 @@ fn skills_config(root: &Path) -> SkillsConfig {
         workspace_root: None,
         include_user_dir: false,
         extra_roots: vec![root.to_path_buf()],
+        include_bundled: false,
+        layers: Vec::new(),
+        languages: Vec::new(),
     }
 }
 

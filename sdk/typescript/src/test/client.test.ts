@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { HarnessClient } from "../client.js";
-import type { AgentEvent, AgentEventEnvelope, CompactionOutcome, ContextUnavailableReason, RpcRequest, RpcResponse, UserInput } from "../types.js";
+import type { AgentEvent, AgentEventEnvelope, ApproachSettings, CompactionOutcome, ContextUnavailableReason, RpcRequest, RpcResponse, SkillsSpec, ToolHint, UserInput } from "../types.js";
 import type { Transport } from "../transport.js";
 
 const SESSION_ID = "00000000-0000-0000-0000-000000000001";
@@ -195,6 +195,38 @@ test("context visibility wire fixtures preserve request and update order", () =>
   assert.equal(wire[0].session_id, SESSION_ID);
   assert.equal(wire[0].agent_id, "agent-1");
   assert.equal(wire[0].run_id, "run-1");
+});
+
+test("approach guide wire fixtures match the Rust event shapes", () => {
+  const events: AgentEvent[] = [
+    { ApproachCatalogReady: { guides: 8, problems: [{ path: "/w/.rusty/skills/bad/SKILL.md", reason: "missing description" }] } },
+    { ApproachGuideDelivered: {
+      id: "debug-failing-check", version: 3, source: "bundled", trigger: "signal",
+      detail: "checks_without_progress", tokens: 420, condensed: false, text: "[approach guide: debug-failing-check v3]",
+    } },
+    { ApproachGuideWithheld: { id: "x", trigger: "model", reason: "already_delivered" } },
+    { ApproachGuideOutcome: {
+      id: "debug-failing-check", version: 3, hash: "abc", trigger: "signal", model: null,
+      outcome: "stalled", failed_checks_after: 2, signals_after: 1,
+    } },
+  ];
+  const wire = JSON.parse(JSON.stringify(events.map((event, index) => visibilityEnvelope(`approach-${index}`, index + 1, event))));
+  assert.deepEqual(wire.map((item: AgentEventEnvelope) => item.event), events);
+  assert.deepEqual(wire[2].event, { ApproachGuideWithheld: { id: "x", trigger: "model", reason: "already_delivered" } });
+
+  const hints: ToolHint[] = [
+    { kind: "guideline_violation", rule: "limits", path: "src/a.rs", severity: "error" },
+    { kind: "approach_delivered", id: "split-long-function", version: 2, condensed: false },
+  ];
+  assert.deepEqual(JSON.parse(JSON.stringify(hints)), hints);
+
+  const skills: SkillsSpec = {
+    include_bundled: true,
+    layers: [{ path: "/repo/.rusty/skills", source: "repository" }],
+    languages: ["rust"],
+  };
+  const approaches: ApproachSettings = { host_delivery: true, max_host_deliveries: 3, max_tokens: 3000, host_find: false };
+  assert.equal(JSON.parse(JSON.stringify({ skills, approaches })).skills.layers[0].source, "repository");
 });
 
 test("compaction visibility wire fixtures correlate overlapping operations and redelivery", () => {

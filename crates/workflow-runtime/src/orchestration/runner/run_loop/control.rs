@@ -36,6 +36,11 @@ impl RunLoop {
                 request_id,
                 response,
             } => self.resolve_input(request_id, response).await,
+            ControlRequest::Steer { input } => {
+                self.held_steers.push(input);
+                self.forward_steers();
+                Ok(Ok(()))
+            }
         };
         match outcome {
             Ok(outcome) => {
@@ -45,6 +50,25 @@ impl RunLoop {
             Err(fatal) => {
                 send_reply(reply, Err(ControlError::Rejected(fatal.to_string())));
                 Err(fatal)
+            }
+        }
+    }
+
+    /// Hands held steer messages to the active step once its agent's session is known; until then
+    /// (or between steps) they wait here.
+    pub(super) fn forward_steers(&mut self) {
+        let Some(active) = self
+            .active
+            .as_ref()
+            .filter(|active| active.delegated.is_some())
+        else {
+            return;
+        };
+        while !self.held_steers.is_empty() {
+            let input = self.held_steers.remove(0);
+            if let Err(returned) = active.steers.send(input) {
+                self.held_steers.insert(0, returned.0);
+                return;
             }
         }
     }

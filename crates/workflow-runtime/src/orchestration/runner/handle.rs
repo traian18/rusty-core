@@ -1,6 +1,6 @@
 //! The caller's side of a running orchestration: observe, control, wait.
 
-use rusty_protocol::commands::PermissionDecision;
+use rusty_protocol::commands::{PermissionDecision, UserInput};
 use rusty_workflow_core::{InputResponse, OrchestrationRunId, OrchestrationRunState};
 use tokio::{
     sync::{broadcast, mpsc, oneshot, watch},
@@ -21,6 +21,9 @@ pub(super) enum ControlRequest {
     ResolveInput {
         request_id: String,
         response: InputResponse,
+    },
+    Steer {
+        input: UserInput,
     },
 }
 
@@ -129,6 +132,12 @@ impl OrchestrationHandle {
             response,
         })
         .await
+    }
+
+    /// Send the user's message to the running step's agent: it joins that agent's conversation at
+    /// its next step and the step carries on. With no agent step running, the next one gets it.
+    pub async fn steer(&self, input: UserInput) -> Result<(), ControlError> {
+        self.request(ControlRequest::Steer { input }).await
     }
 
     async fn request(&self, request: ControlRequest) -> Result<(), ControlError> {

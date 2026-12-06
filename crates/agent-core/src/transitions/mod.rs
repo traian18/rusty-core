@@ -5,6 +5,7 @@
 //! Backend-event handling is in `backend` and `backend_events`.
 
 mod advice;
+mod approaches;
 mod assistant_text;
 mod backend_events;
 mod behavior_profile;
@@ -14,6 +15,7 @@ mod control;
 mod ids;
 mod lifecycle;
 mod run_start;
+mod steer;
 mod supervision;
 mod tool_request;
 mod tool_result;
@@ -30,9 +32,10 @@ impl Agent {
     /// I/O: the runtime carries the effects out and reports the outcomes as the next commands.
     pub fn apply(&mut self, command: AgentCommand) -> Vec<AgentEffect> {
         match command {
-            AgentCommand::StartRun { input }
-            | AgentCommand::Steer { input }
-            | AgentCommand::FollowUp { input } => self.start_or_queue(input),
+            AgentCommand::StartRun { input } | AgentCommand::FollowUp { input } => {
+                self.start_or_queue(input)
+            }
+            AgentCommand::Steer { input } => self.steer(input),
             AgentCommand::StartNextQueuedRun => self.start_next_queued_run(),
             AgentCommand::BackendEvent { run_id, event } => self.backend_event(run_id, event),
             AgentCommand::ToolCompleted { call_id, result } => self.tool_completed(call_id, result),
@@ -52,6 +55,11 @@ impl Agent {
             AgentCommand::Pause => self.pause(),
             AgentCommand::Resume => self.resume(),
             AgentCommand::ConfigureExecution { params } => self.configure_execution(params),
+            AgentCommand::SetApproaches {
+                index,
+                problems,
+                step,
+            } => self.set_approaches(index, problems, step),
             AgentCommand::SetBehaviorProfile {
                 profile,
                 library,

@@ -40,6 +40,10 @@ pub struct ToolResult {
     pub call_id: String,
     pub output: serde_json::Value,
     pub is_error: bool,
+    /// Facts for the harness, never shown to the model; the runtime carries
+    /// them onto the protocol result.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hints: Vec<rusty_protocol::tools::ToolHint>,
 }
 
 /// Infrastructure errors that prevent a tool from producing a result.

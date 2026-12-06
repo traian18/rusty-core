@@ -62,6 +62,7 @@ impl SubflowTarget {
             structured_output: StructuredOutputMode::Text,
             profile: profile.clone(),
             context_access: ContextAccess::Own,
+            approaches: Vec::new(),
         };
         Some(OrchestrationNode {
             input_bindings: inputs.iter().map(|name| run_input_binding(name)).collect(),

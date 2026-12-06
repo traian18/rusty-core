@@ -243,6 +243,7 @@ async fn request_response_round_trips() {
             },
             mcp_servers: Vec::new(),
             skills: None,
+            approaches: None,
         },
     };
     ws.send(Message::Text(serde_json::to_string(&request).unwrap()))

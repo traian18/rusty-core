@@ -7,6 +7,9 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::approaches::{
+    ApproachSource, CatalogProblem, DeliveryTrigger, RunOutcomeKind, WithheldReason,
+};
 use crate::commands::{AgentError, AgentStatus};
 use crate::effects::PermissionRequest;
 use crate::ids::{AgentId, EventId, MessageId, RequestId, RunId, SessionId, Timestamp, ToolCallId};
@@ -393,6 +396,10 @@ pub enum AgentEvent {
         decision_point: bool,
     },
 
+    /// A message the user sent with `Steer` while the run was working joined
+    /// the conversation: the run's next model request includes it.
+    UserInputDelivered { message_id: MessageId, text: String },
+
     /// The supervisor reviewed the run. `steer`, `replan` and `blocked`
     /// advice is shown in the chat as the supervisor's message.
     SupervisorAdvised {
@@ -403,6 +410,53 @@ pub enum AgentEvent {
         message: String,
         /// The run waited for it (a decision point at a final answer).
         blocking: bool,
+    },
+
+    /// A run's approach guide catalog was built (at run start, after any
+    /// refresh): how many guides are in scope and which files failed.
+    ApproachCatalogReady {
+        guides: u32,
+        problems: Vec<CatalogProblem>,
+    },
+
+    /// An approach guide reached the model.
+    ApproachGuideDelivered {
+        id: String,
+        version: u32,
+        source: ApproachSource,
+        trigger: DeliveryTrigger,
+        /// What fired it: the signal or `rule:path` for host deliveries, the
+        /// step id for a workflow step, empty for a model load.
+        detail: String,
+        /// Approximate size of `text` in tokens.
+        tokens: u32,
+        /// A helper model shortened it for the situation.
+        condensed: bool,
+        /// Exactly what the model received.
+        text: String,
+    },
+
+    /// A matching approach guide was not delivered.
+    ApproachGuideWithheld {
+        id: String,
+        trigger: DeliveryTrigger,
+        reason: WithheldReason,
+    },
+
+    /// How a run that received a guide ended, one per delivery, emitted when
+    /// the run settles.
+    ApproachGuideOutcome {
+        id: String,
+        version: u32,
+        /// Hash of the delivered body, so edits within a version show.
+        hash: String,
+        trigger: DeliveryTrigger,
+        model: Option<String>,
+        outcome: RunOutcomeKind,
+        /// Checks (builds, tests) that failed after the delivery.
+        failed_checks_after: u32,
+        /// Monitor signals raised after the delivery.
+        signals_after: u32,
     },
 }
 

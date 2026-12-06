@@ -106,6 +106,8 @@ impl Limits {
             reads_of_one_file: level(self.reads_of_one_file),
             failed_edits: level(self.failed_edits),
             checks_without_progress: level(self.checks_without_progress),
+            // Guide only: the watchdog delivers no guides.
+            same_check_failed: MonitorThreshold::OFF,
             planner: self.planner,
             ..MonitorLimits::attempt()
         }
@@ -230,7 +232,7 @@ impl Watchdog {
         }
         found
             .into_iter()
-            .find(|signal| signal.level == Level::Note)
+            .find(|signal| signal.level == Level::Note && signal.note().is_some())
             .map_or(Verdict::Fine, |signal| Verdict::Nudge(signal.message))
     }
 }
@@ -305,6 +307,7 @@ impl rusty_tool_api::ToolExecutor for WatchedTool {
                 call_id: self.name.clone(),
                 output: json!({ "error": refusal }),
                 is_error: true,
+                hints: Vec::new(),
             });
         }
         let arguments = input.arguments.clone();

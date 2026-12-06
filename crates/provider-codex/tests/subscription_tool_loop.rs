@@ -48,6 +48,7 @@ impl ToolExecutor for Counter {
             call_id: String::new(),
             output: json!("harness tool output"),
             is_error: false,
+            hints: Vec::new(),
         })
     }
 }

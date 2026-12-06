@@ -1,13 +1,11 @@
 //! [`SkillsContextProvider`]: puts the skill catalog into the system prompt.
 
-use std::sync::Arc;
-
 use async_trait::async_trait;
 use rusty_context::ContextProvider;
 use rusty_protocol::backend::ExecutionRequest;
 use rusty_workspace::Workspace;
 
-use crate::catalog::SkillCatalog;
+use crate::handle::CatalogHandle;
 
 /// Appends the skill catalog — names and descriptions only — to every
 /// outgoing request's system prompt.
@@ -23,12 +21,14 @@ use crate::catalog::SkillCatalog;
 /// markdown files is neither. Composing with a caller-supplied provider is
 /// what `rusty_context::ChainedContextProvider` is for.
 pub struct SkillsContextProvider {
-    catalog: Arc<SkillCatalog>,
+    catalog: CatalogHandle,
 }
 
 impl SkillsContextProvider {
-    pub fn new(catalog: Arc<SkillCatalog>) -> Self {
-        Self { catalog }
+    pub fn new(catalog: impl Into<CatalogHandle>) -> Self {
+        Self {
+            catalog: catalog.into(),
+        }
     }
 }
 
@@ -39,7 +39,15 @@ impl ContextProvider for SkillsContextProvider {
         mut request: ExecutionRequest,
         _workspace: &dyn Workspace,
     ) -> ExecutionRequest {
-        let catalog = self.catalog.catalog_prompt();
+        let current = self.catalog.current();
+        let catalog = [
+            current.catalog_prompt(),
+            crate::approach_catalog_prompt(&current),
+        ]
+        .into_iter()
+        .filter(|section| !section.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
         if catalog.is_empty() {
             return request;
         }
@@ -62,11 +70,13 @@ mod tests {
     use super::*;
 
     use std::path::PathBuf;
+    use std::sync::Arc;
 
     use rusty_protocol::ids::{RequestId, RunId};
     use rusty_workspace::FsWorkspace;
 
     use crate::skill::{Skill, SkillSource};
+    use crate::SkillCatalog;
 
     fn request(system_prompt: &str) -> ExecutionRequest {
         ExecutionRequest {
@@ -88,6 +98,8 @@ mod tests {
             allowed_tools: vec![],
             dir: PathBuf::from("/skills/pdf-report"),
             source: SkillSource::Explicit,
+            approach: None,
+            repository: None,
         }]))
     }
 

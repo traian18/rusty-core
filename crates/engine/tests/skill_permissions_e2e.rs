@@ -37,6 +37,7 @@ impl ToolExecutor for CounterTool {
             call_id: String::new(),
             output: serde_json::json!("executed"),
             is_error: false,
+            hints: Vec::new(),
         })
     }
 }

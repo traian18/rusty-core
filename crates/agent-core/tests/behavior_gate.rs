@@ -180,6 +180,7 @@ fn use_tool_result(
             call_id,
             output: json!("ok"),
             is_error,
+            hints: Vec::new(),
         },
     })
 }
@@ -880,4 +881,71 @@ fn final_status_patterns_cannot_be_empty() {
         format!("{error:?}").contains("final_status patterns cannot be empty"),
         "{error:?}"
     );
+}
+
+/// Fails the current gate evaluation's only check.
+fn fail_judge(agent: &mut Agent, run_id: RunId, attempt: u32) -> Vec<AgentEffect> {
+    agent.apply(AgentCommand::CompletionEvaluated {
+        usage: Vec::new(),
+        run_id,
+        attempt,
+        verdicts: vec![verdict(
+            "judge",
+            VerdictOutcome::Fail {
+                feedback: "3 task list items are not done".into(),
+            },
+        )],
+    })
+}
+
+#[test]
+fn past_the_fixed_budget_a_run_that_keeps_changing_files_keeps_going() {
+    // The 2026-12-05 exxora run: a long plan cut off after 3 continuations, each spent asking.
+    let mut gate = evaluator_gate(json!({}));
+    gate["progress_continuations"] = json!(2);
+    let mut agent = agent(gate, json!({}));
+    let run_id = start(&mut agent);
+
+    answer(&mut agent, run_id, "Not finished.");
+    let effects = fail_judge(&mut agent, run_id, 1);
+    assert_eq!(
+        gate_event(&effects),
+        Some((false, true, vec!["judge".into()])),
+        "the fixed continuation"
+    );
+
+    use_tool(&mut agent, run_id, "fs.edit");
+    answer(&mut agent, run_id, "Did one more item.");
+    let effects = fail_judge(&mut agent, run_id, 2);
+    assert!(
+        continues(&effects),
+        "it changed a file since the last send-back"
+    );
+
+    use_tool(&mut agent, run_id, "run_tests");
+    answer(&mut agent, run_id, "Still not finished.");
+    let effects = fail_judge(&mut agent, run_id, 3);
+    assert_eq!(
+        gate_event(&effects),
+        Some((false, false, vec!["judge".into()])),
+        "no change since: it stops"
+    );
+    assert!(completed(&effects));
+    assert_eq!(agent.state.behavior.run.gate_continuations, 2);
+}
+
+#[test]
+fn progress_continuations_have_a_ceiling() {
+    let mut gate = evaluator_gate(json!({}));
+    gate["progress_continuations"] = json!(1);
+    let mut agent = agent(gate, json!({}));
+    let run_id = start(&mut agent);
+    answer(&mut agent, run_id, "Not finished.");
+    fail_judge(&mut agent, run_id, 1);
+    for attempt in 2..=3 {
+        use_tool(&mut agent, run_id, "fs.edit");
+        answer(&mut agent, run_id, "One more item.");
+        let effects = fail_judge(&mut agent, run_id, attempt);
+        assert_eq!(continues(&effects), attempt == 2, "attempt {attempt}");
+    }
 }

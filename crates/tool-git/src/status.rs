@@ -65,11 +65,13 @@ impl ToolExecutor for GitStatusTool {
                 call_id: "git.status".to_string(),
                 output: json!({ "entries": entries }),
                 is_error: false,
+                hints: Vec::new(),
             }),
             Err(message) => Ok(ToolResult {
                 call_id: "git.status".to_string(),
                 output: json!({ "error": message }),
                 is_error: true,
+                hints: Vec::new(),
             }),
         }
     }

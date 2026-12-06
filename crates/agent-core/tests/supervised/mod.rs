@@ -147,6 +147,7 @@ pub fn complete(
             call_id,
             output,
             is_error,
+            hints: Vec::new(),
         },
     })
 }

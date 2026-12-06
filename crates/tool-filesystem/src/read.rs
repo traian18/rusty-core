@@ -59,6 +59,7 @@ impl ToolExecutor for ReadTool {
                 call_id: "fs.read".to_string(),
                 output: json!({ "content": content }),
                 is_error: false,
+                hints: Vec::new(),
             }),
             Err(e) => {
                 info!(error = %e, "fs.read: failed to read file");
@@ -66,6 +67,7 @@ impl ToolExecutor for ReadTool {
                     call_id: "fs.read".to_string(),
                     output: json!({ "error": e.to_string() }),
                     is_error: true,
+                    hints: Vec::new(),
                 })
             }
         }

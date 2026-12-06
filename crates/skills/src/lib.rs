@@ -50,14 +50,28 @@
 //!
 //! Nothing here touches `rusty-agent-core`'s state machine.
 
+mod approach;
+mod approach_index;
+pub mod bundled;
 mod catalog;
 mod error;
+mod fingerprint;
 mod frontmatter;
+mod handle;
 mod provider;
+mod ranking;
 mod skill;
 pub mod tools;
 
+pub use approach::{ApproachMeta, APPROACH_KIND, DEFAULT_PRIORITY};
+pub use approach_index::{
+    approach_catalog_prompt, approach_index, body_hash, estimate_tokens, APPROACH_TOOLS_TOKENS,
+    CATALOG_TOKEN_CAP,
+};
 pub use catalog::{SkillCatalog, SkillsConfig, HARNESS_DIR, SKILLS_DIR};
 pub use error::SkillError;
+pub use fingerprint::fingerprint;
+pub use handle::CatalogHandle;
 pub use provider::SkillsContextProvider;
+pub use ranking::rank;
 pub use skill::{Skill, SkillSource, SKILL_FILE};

@@ -3,6 +3,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
+use crate::approach::{self, ApproachMeta};
 use crate::error::SkillError;
 use crate::frontmatter;
 
@@ -20,12 +21,30 @@ const MAX_BUNDLED_DEPTH: usize = 4;
 /// precedence is decided by discovery order, not by this value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SkillSource {
-    /// `$HOME/.harness/skills`
+    /// Embedded in this crate (the starter approach guides); has no folder
+    /// on disk and no bundled files.
+    Bundled,
+    /// `$HOME/.harness/skills`, or a layer the host labels `user`.
     User,
-    /// `<workspace_root>/.harness/skills`
+    /// `<workspace_root>/.harness/skills`, or a layer labelled `workspace`.
     Workspace,
     /// A root named explicitly by the embedder or a `--skills-dir` flag.
     Explicit,
+    /// A repository's own folder (a layer labelled `repository`).
+    Repository,
+}
+
+impl SkillSource {
+    pub fn to_approach_source(self) -> rusty_protocol::approaches::ApproachSource {
+        use rusty_protocol::approaches::ApproachSource;
+        match self {
+            Self::Bundled => ApproachSource::Bundled,
+            Self::User => ApproachSource::User,
+            Self::Workspace => ApproachSource::Workspace,
+            Self::Explicit => ApproachSource::Explicit,
+            Self::Repository => ApproachSource::Repository,
+        }
+    }
 }
 
 /// A skill loaded from a `SKILL.md`.
@@ -49,6 +68,11 @@ pub struct Skill {
     /// The directory containing `SKILL.md`.
     pub dir: PathBuf,
     pub source: SkillSource,
+    /// Set when this skill is an approach guide (`kind: approach`).
+    pub approach: Option<ApproachMeta>,
+    /// For a repository guide, the repository folder: the guide applies
+    /// only to files under it.
+    pub repository: Option<PathBuf>,
 }
 
 impl Skill {
@@ -58,8 +82,14 @@ impl Skill {
         let text = tokio::fs::read_to_string(&path)
             .await
             .map_err(|source| SkillError::io(path.clone(), source))?;
+        Self::from_text(&text, dir, source)
+    }
 
-        let document = frontmatter::parse(&text)
+    /// Builds a skill from the text of its `SKILL.md`, which is said to
+    /// live in `dir` (for a bundled skill, a name that is never read).
+    pub fn from_text(text: &str, dir: PathBuf, source: SkillSource) -> Result<Self, SkillError> {
+        let path = dir.join(SKILL_FILE);
+        let document = frontmatter::parse(text)
             .ok_or_else(|| SkillError::MissingFrontmatter { path: path.clone() })?;
 
         let name = document
@@ -98,6 +128,7 @@ impl Skill {
             });
         }
 
+        let approach = approach::parse(&document, &name, &path)?;
         Ok(Self {
             name,
             description,
@@ -105,6 +136,8 @@ impl Skill {
             allowed_tools: document.list("allowed-tools"),
             dir,
             source,
+            approach,
+            repository: None,
         })
     }
 
@@ -116,6 +149,9 @@ impl Skill {
     /// [`read_bundled`](Self::read_bundled) then refuses, which reads as a
     /// bug from the other side of the tool call.
     pub async fn bundled_files(&self) -> Result<Vec<String>, SkillError> {
+        if self.source == SkillSource::Bundled {
+            return Ok(Vec::new());
+        }
         let mut found = Vec::new();
         let mut queue = vec![(self.dir.clone(), 0usize)];
 
@@ -175,6 +211,12 @@ impl Skill {
     /// outside the workspace root, where `FsWorkspace`'s traversal guard
     /// correctly refuses to read.
     pub async fn read_bundled(&self, relative: &str) -> Result<String, SkillError> {
+        if self.source == SkillSource::Bundled {
+            return Err(SkillError::NoSuchFile {
+                skill: self.name.clone(),
+                requested: relative.to_string(),
+            });
+        }
         let path = self.resolve_bundled(relative).await?;
         tokio::fs::read_to_string(&path)
             .await

@@ -45,12 +45,13 @@ impl AgentSupervisor {
         // `SchedulerConfig::max_active_agents`. Taken before any backend or workspace work so an
         // exhausted cap does not pay for work that would be discarded, and held for the child's
         // whole lifetime.
-        let permit = host.scheduler.acquire_agent_permit().await;
-        let (backend, reference) = self.child_backend(&host, &spec).await?;
         let capabilities =
             parent
                 .capabilities
                 .derive_child_agent_capabilities(&spec.tools, None, None)?;
+        let _live = self.claim_live_target(parent.id, &capabilities).await?;
+        let permit = host.scheduler.acquire_agent_permit().await;
+        let (backend, reference) = self.child_backend(&host, &spec).await?;
         let child_id = AgentId::new();
         let workspace = child_workspace(&host, &spec, child_id).await?;
         let cancel = self.child_cancellation(parent.id);
@@ -199,6 +200,8 @@ impl AgentSupervisor {
         agent.state.execution_params =
             inherited_params(&parent.state.execution_params, &spec.execution_params);
         agent.state.behavior = behavior;
+        // A child works with its parent's guides and keeps its own ledger.
+        agent.state.approaches.index = parent.state.approaches.index.clone();
         Ok(agent)
     }
 

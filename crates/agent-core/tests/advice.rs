@@ -303,7 +303,12 @@ fn in_auto_mode_a_real_blocker_still_stops_the_run() {
     let (run_id, _) = start(&mut agent);
     let effects = answer(&mut agent, run_id, "Status: blocked — needs the API key");
     let review = advise(&effects).unwrap().clone();
-    let effects = ready(&mut agent, &review, AdviceVerdict::Blocked, "It needs the user's key.");
+    let effects = ready(
+        &mut agent,
+        &review,
+        AdviceVerdict::Blocked,
+        "It needs the user's key.",
+    );
     assert!(completed(&effects));
 }
 
@@ -314,6 +319,11 @@ fn without_auto_mode_decide_is_not_offered_and_does_not_send_the_answer_back() {
     let effects = answer(&mut agent, run_id, "Status: blocked — which name?");
     let review = advise(&effects).unwrap().clone();
     assert!(!tail_text(&review.execution).contains(r#""decide""#));
-    let effects = ready(&mut agent, &review, AdviceVerdict::Decide, "Call it cache_key.");
+    let effects = ready(
+        &mut agent,
+        &review,
+        AdviceVerdict::Decide,
+        "Call it cache_key.",
+    );
     assert!(completed(&effects), "the user decides, as before");
 }

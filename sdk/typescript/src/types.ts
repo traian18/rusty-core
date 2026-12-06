@@ -136,9 +136,45 @@ export interface SkillsSpec {
   include_user_dir?: boolean;
   /** Scan `<workspace_root>/.harness/skills`. Defaults to `true`. */
   include_workspace_dir?: boolean;
-  /** Extra roots, scanned last so they win on a name collision. */
+  /** Extra roots, scanned after the user and workspace folders so they win on a name collision. */
   roots?: string[];
+  /** Include the harness's bundled approach guides, scanned first. Defaults to `false`. */
+  include_bundled?: boolean;
+  /** Labelled folders scanned last, in order (a later one wins). */
+  layers?: SkillLayerSpec[];
+  /** The session's languages; approach guides naming other languages are not listed. */
+  languages?: string[];
 }
+
+/** One labelled skills folder. Mirrors `rusty_protocol::skills::SkillLayerSpec`. */
+export interface SkillLayerSpec {
+  path: string;
+  source: "user" | "workspace" | "repository";
+}
+
+/**
+ * Bounds on approach guide delivery. Mirrors
+ * `rusty_protocol::approaches::ApproachSettings`; omitted fields take the
+ * defaults (host delivery on, 3 deliveries, 3,000 tokens, built-in find).
+ */
+export interface ApproachSettings {
+  host_delivery?: boolean;
+  max_host_deliveries?: number;
+  max_tokens?: number;
+  /** The host provides `approach.find` itself (a helper model). */
+  host_find?: boolean;
+}
+
+export type ApproachSource = "bundled" | "user" | "workspace" | "explicit" | "repository";
+/** How a guide reached the model. */
+export type DeliveryTrigger = "step" | "signal" | "guideline" | "model" | "helper";
+export type WithheldReason = "budget" | "already_delivered" | "out_of_scope" | "unknown_id";
+export type RunOutcomeKind = "passed" | "failed" | "stalled";
+
+/** A structured fact on a tool result for the harness, never shown to the model. */
+export type ToolHint =
+  | { kind: "guideline_violation"; rule: string; path: string; severity: string }
+  | { kind: "approach_delivered"; id: string; version: number; condensed?: boolean };
 
 export interface ToolCall {
   id: ToolCallId;
@@ -258,6 +294,40 @@ export type AgentEvent =
         verdict: "on_track" | "steer" | "replan" | "decide" | "blocked" | "error";
         message: string;
         blocking: boolean;
+      };
+    }
+  /** A message the user sent with `steer` while the run worked joined its conversation: the run's
+   * next model request includes it. */
+  | { UserInputDelivered: { message_id: string; text: string } }
+  /** A run's approach guide catalog was built: guides in scope and files that failed to load. */
+  | { ApproachCatalogReady: { guides: number; problems: { path: string; reason: string }[] } }
+  /** An approach guide reached the model; `text` is exactly what it received. */
+  | {
+      ApproachGuideDelivered: {
+        id: string;
+        version: number;
+        source: ApproachSource;
+        trigger: DeliveryTrigger;
+        /** The signal, `rule:path`, or step id that fired it; empty for a model load. */
+        detail: string;
+        tokens: number;
+        condensed: boolean;
+        text: string;
+      };
+    }
+  /** A matching approach guide was not delivered. */
+  | { ApproachGuideWithheld: { id: string; trigger: DeliveryTrigger; reason: WithheldReason } }
+  /** How a run that received a guide ended; one per delivery, when the run settles. */
+  | {
+      ApproachGuideOutcome: {
+        id: string;
+        version: number;
+        hash: string;
+        trigger: DeliveryTrigger;
+        model: string | null;
+        outcome: RunOutcomeKind;
+        failed_checks_after: number;
+        signals_after: number;
       };
     };
 
@@ -396,6 +466,7 @@ export type RpcRequestBody =
         toolset: AgentToolset;
         mcp_servers?: McpServerSpec[];
         skills?: SkillsSpec | null;
+        approaches?: ApproachSettings | null;
       };
     }
   | {

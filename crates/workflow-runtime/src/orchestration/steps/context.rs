@@ -1,6 +1,9 @@
 //! The channel between the runner and an executor for one attempt: signals out, decisions in.
 
-use rusty_protocol::{commands::PermissionDecision, events::AgentEventEnvelope};
+use rusty_protocol::{
+    commands::{PermissionDecision, UserInput},
+    events::AgentEventEnvelope,
+};
 use rusty_workflow_core::{
     DelegatedRunRef, InputRequest, InputResponse, OrchestrationNodeId, OrchestrationRunId,
     UsageSummary,
@@ -55,6 +58,9 @@ pub struct StepContext {
     signals: mpsc::UnboundedSender<StepSignal>,
     /// Decisions for permissions this attempt reported.
     pub permissions: mpsc::UnboundedReceiver<PermissionResolution>,
+    /// Messages the user sent while the step works, for its agent's next step
+    /// (see `AgentCommand::Steer`). Steps without an agent never read them.
+    pub steers: mpsc::UnboundedReceiver<UserInput>,
     answers: mpsc::UnboundedReceiver<InputAnswer>,
 }
 
@@ -63,12 +69,14 @@ impl StepContext {
         cancellation: CancellationToken,
         signals: mpsc::UnboundedSender<StepSignal>,
         permissions: mpsc::UnboundedReceiver<PermissionResolution>,
+        steers: mpsc::UnboundedReceiver<UserInput>,
         answers: mpsc::UnboundedReceiver<InputAnswer>,
     ) -> Self {
         Self {
             cancellation,
             signals,
             permissions,
+            steers,
             answers,
         }
     }
@@ -77,8 +85,9 @@ impl StepContext {
     pub fn detached(cancellation: CancellationToken) -> Self {
         let (signals, _) = mpsc::unbounded_channel();
         let (_, permissions) = mpsc::unbounded_channel();
+        let (_, steers) = mpsc::unbounded_channel();
         let (_, answers) = mpsc::unbounded_channel();
-        Self::new(cancellation, signals, permissions, answers)
+        Self::new(cancellation, signals, permissions, steers, answers)
     }
 
     /// Ask the user `request` and wait for the answer. The run shows as

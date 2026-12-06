@@ -27,11 +27,16 @@ impl Agent {
         summary: String,
         gate_passed: Option<bool>,
     ) -> Vec<AgentEffect> {
+        // The user steered while the answer was being checked: the run goes on with it.
+        if let Some(steered) = self.continue_for_steers() {
+            return steered;
+        }
+        let mut effects = self.approach_outcomes(true);
         let from = self.state.status;
         self.state.status = AgentStatus::Idle;
         self.state.active_run = None;
         self.usage.runs = self.usage.runs.saturating_add(1);
-        vec![
+        effects.extend([
             Self::state_changed(from, AgentStatus::Idle),
             AgentEffect::Emit {
                 event: AgentEvent::Completed {
@@ -45,7 +50,8 @@ impl Agent {
                     gate_passed,
                 },
             },
-        ]
+        ]);
+        effects
     }
 
     /// The text of the last assistant message, which is the run's answer.

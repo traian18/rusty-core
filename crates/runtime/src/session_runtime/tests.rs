@@ -854,6 +854,7 @@ mod completion_gate_e2e {
                     "all passed"
                 }),
                 is_error: failing,
+                hints: Vec::new(),
             })
         }
     }

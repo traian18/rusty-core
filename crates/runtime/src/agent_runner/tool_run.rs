@@ -146,6 +146,7 @@ fn report(
                 call_id,
                 output: tool_result.output,
                 is_error: tool_result.is_error,
+                hints: tool_result.hints,
             },
         },
         Err(tool_error) => AgentCommand::ToolFailed {

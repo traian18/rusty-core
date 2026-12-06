@@ -26,8 +26,17 @@ pub struct SkillsConfig {
     pub workspace_root: Option<PathBuf>,
     /// Scans `$HOME/.harness/skills`.
     pub include_user_dir: bool,
-    /// Additional roots, scanned last so they win on a name collision.
+    /// Additional roots, scanned after the user and workspace folders so
+    /// they win on a name collision.
     pub extra_roots: Vec<PathBuf>,
+    /// Include the approach guides embedded in this crate, scanned first so
+    /// every folder overrides them.
+    pub include_bundled: bool,
+    /// Labelled folders scanned last, in order (a later one wins).
+    pub layers: Vec<(PathBuf, SkillSource)>,
+    /// The session's languages, lowercase. Approach guides that name other
+    /// languages are left out of the run's index; empty keeps them all.
+    pub languages: Vec<String>,
 }
 
 impl Default for SkillsConfig {
@@ -36,6 +45,9 @@ impl Default for SkillsConfig {
             workspace_root: None,
             include_user_dir: true,
             extra_roots: Vec::new(),
+            include_bundled: false,
+            layers: Vec::new(),
+            languages: Vec::new(),
         }
     }
 }
@@ -61,6 +73,26 @@ impl SkillsConfig {
         self
     }
 
+    pub fn include_bundled(mut self, include: bool) -> Self {
+        self.include_bundled = include;
+        self
+    }
+
+    /// Add a labelled folder, scanned after everything added before it.
+    pub fn layer(mut self, root: impl Into<PathBuf>, source: SkillSource) -> Self {
+        self.layers.push((root.into(), source));
+        self
+    }
+
+    pub fn languages(mut self, languages: impl IntoIterator<Item = String>) -> Self {
+        self.languages = languages
+            .into_iter()
+            .map(|language| language.trim().to_lowercase())
+            .filter(|language| !language.is_empty())
+            .collect();
+        self
+    }
+
     /// The roots to scan, in increasing precedence order.
     ///
     /// User skills are the broadest default, a project's own skills should
@@ -82,7 +114,46 @@ impl SkillsConfig {
         for root in &self.extra_roots {
             roots.push((root.clone(), SkillSource::Explicit));
         }
+        roots.extend(self.layers.iter().cloned());
         roots
+    }
+
+    /// The engine's config for a wire [`SkillsSpec`]. The workspace root
+    /// comes from the session's own field, never from the spec: letting the
+    /// spec carry a second one would let a client point discovery at a
+    /// folder it is not otherwise allowed to name.
+    ///
+    /// [`SkillsSpec`]: rusty_protocol::skills::SkillsSpec
+    pub fn from_spec(spec: rusty_protocol::skills::SkillsSpec, workspace_root: &Path) -> Self {
+        use rusty_protocol::skills::SkillLayerSource;
+        let layers = spec
+            .layers
+            .into_iter()
+            .map(|layer| {
+                let source = match layer.source {
+                    SkillLayerSource::User => SkillSource::User,
+                    SkillLayerSource::Workspace => SkillSource::Workspace,
+                    SkillLayerSource::Repository => SkillSource::Repository,
+                };
+                (layer.path, source)
+            })
+            .collect();
+        Self {
+            workspace_root: spec
+                .include_workspace_dir
+                .then(|| workspace_root.to_path_buf()),
+            include_user_dir: spec.include_user_dir,
+            extra_roots: spec.roots,
+            include_bundled: spec.include_bundled,
+            layers,
+            languages: Vec::new(),
+        }
+        .languages(spec.languages)
+    }
+
+    /// The folders scanned, in increasing precedence order.
+    pub fn scanned_roots(&self) -> Vec<PathBuf> {
+        self.roots().into_iter().map(|(root, _)| root).collect()
     }
 }
 
@@ -94,6 +165,9 @@ impl SkillsConfig {
 #[derive(Debug, Clone, Default)]
 pub struct SkillCatalog {
     skills: BTreeMap<String, Skill>,
+    /// The session's languages (from [`SkillsConfig::languages`]), which
+    /// decide which approach guides are in scope.
+    languages: Vec<String>,
 }
 
 impl SkillCatalog {
@@ -108,11 +182,27 @@ impl SkillCatalog {
         let mut skills = BTreeMap::new();
         let mut errors = Vec::new();
 
+        if config.include_bundled {
+            for result in crate::bundled::skills() {
+                match result {
+                    Ok(skill) => {
+                        skills.insert(skill.name.clone(), skill);
+                    }
+                    Err(error) => errors.push(error),
+                }
+            }
+        }
         for (root, source) in config.roots() {
             scan(&root, source, &mut skills, &mut errors).await;
         }
 
-        (Self { skills }, errors)
+        (
+            Self {
+                skills,
+                languages: config.languages.clone(),
+            },
+            errors,
+        )
     }
 
     /// Build a catalog directly from loaded skills. Useful for embedders
@@ -123,7 +213,19 @@ impl SkillCatalog {
                 .into_iter()
                 .map(|skill| (skill.name.clone(), skill))
                 .collect(),
+            languages: Vec::new(),
         }
+    }
+
+    /// Sets the session's languages (lowercase), which decide which
+    /// approach guides are in scope.
+    pub fn with_languages(mut self, languages: Vec<String>) -> Self {
+        self.languages = languages;
+        self
+    }
+
+    pub fn languages(&self) -> &[String] {
+        &self.languages
     }
 
     pub fn get(&self, name: &str) -> Option<&Skill> {
@@ -152,8 +254,10 @@ impl SkillCatalog {
     ///
     /// Returns an empty string when there are no skills, so a session
     /// without any pays nothing at all.
+    /// Approach guides are listed in their own section (see
+    /// [`approach_catalog_prompt`](crate::approach_catalog_prompt)), not here.
     pub fn catalog_prompt(&self) -> String {
-        if self.skills.is_empty() {
+        if self.skills.values().all(|skill| skill.approach.is_some()) {
             return String::new();
         }
 
@@ -164,7 +268,11 @@ impl SkillCatalog {
              that skill's name to read its full instructions before doing the work. \
              Use `skill.read` to read any files the skill bundles.\n\n",
         );
-        for skill in self.skills.values() {
+        for skill in self
+            .skills
+            .values()
+            .filter(|skill| skill.approach.is_none())
+        {
             prompt.push_str("- `");
             prompt.push_str(&skill.name);
             prompt.push_str("`: ");
@@ -219,11 +327,45 @@ async fn scan(
         }
 
         match Skill::load(path, source).await {
-            Ok(skill) => {
-                skills.insert(skill.name.clone(), skill);
+            Ok(mut skill) => {
+                if source == SkillSource::Repository {
+                    skill.repository = Some(repository_of(root));
+                }
+                insert(skills, skill, errors);
             }
             Err(error) => errors.push(error),
         }
+    }
+}
+
+/// Adds a skill, replacing a lower-precedence one of the same name. Two
+/// repositories defining the same guide is reported: neither repository
+/// outranks the other, so the later one is kept and the clash is named.
+fn insert(skills: &mut BTreeMap<String, Skill>, skill: Skill, errors: &mut Vec<SkillError>) {
+    if let Some(existing) = skills.get(&skill.name) {
+        if existing.source == SkillSource::Repository && skill.source == SkillSource::Repository {
+            errors.push(SkillError::DuplicateRepositoryGuide {
+                name: skill.name.clone(),
+                kept: skill.dir.join(SKILL_FILE),
+                dropped: existing.dir.join(SKILL_FILE),
+            });
+        }
+    }
+    skills.insert(skill.name.clone(), skill);
+}
+
+/// The repository a repository layer belongs to: `<repo>/.rusty/skills`
+/// belongs to `<repo>`; any other folder to its parent.
+fn repository_of(root: &Path) -> PathBuf {
+    let parent = root.parent().unwrap_or(root);
+    let hidden = parent
+        .file_name()
+        .map(|name| name.to_string_lossy().starts_with('.'))
+        .unwrap_or(false);
+    if hidden {
+        parent.parent().unwrap_or(parent).to_path_buf()
+    } else {
+        parent.to_path_buf()
     }
 }
 
@@ -256,6 +398,7 @@ mod tests {
             workspace_root: None,
             include_user_dir: false,
             extra_roots: roots,
+            ..SkillsConfig::default()
         }
     }
 

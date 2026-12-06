@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 /// The file a call works on: its `path` or `file_path` argument.
-pub(crate) fn file_argument(arguments: &Value) -> Option<String> {
+pub fn file_argument(arguments: &Value) -> Option<String> {
     ["path", "file_path"]
         .iter()
         .find_map(|key| arguments.get(key).and_then(Value::as_str))
@@ -47,7 +47,7 @@ pub fn error_count(text: &str) -> Option<u64> {
 
 /// The tools that change a file, read one, and run a project check, under
 /// the IDE's names and the core's.
-pub(crate) fn is_edit(tool: &str) -> bool {
+pub fn is_edit(tool: &str) -> bool {
     matches!(tool, "edit_file" | "write_file" | "fs.edit" | "fs.write")
 }
 
@@ -55,13 +55,54 @@ pub(crate) fn is_read(tool: &str) -> bool {
     matches!(tool, "read_file" | "fs.read")
 }
 
-pub(crate) fn is_check(tool: &str) -> bool {
+/// Whether the tool runs a project check (a build, tests, a typecheck).
+pub fn is_check(tool: &str) -> bool {
     tool == "run_check"
 }
 
 /// Bookkeeping tools: calling them twice in a row is not a loop.
 pub(crate) fn is_bookkeeping(tool: &str) -> bool {
     matches!(tool, "update_todos" | "report_progress" | "job_output")
+}
+
+/// What an answer without a status line says about itself in its first
+/// sentence: chat answers lead with "**B0 remains incomplete.**" or "Phase 0
+/// is not finished" rather than a `Status:` line (the 2026-12-05 exxora run,
+/// where the supervisor never saw a not-done answer). The phrases name the
+/// work's state, so "Fixed the incomplete validation" does not count.
+pub fn lead_not_done(answer: &str) -> bool {
+    const NOT_DONE: [&str; 18] = [
+        " is not complete",
+        " is not finished",
+        " is not done",
+        " isn't complete",
+        " isn't finished",
+        " isn't done",
+        " is incomplete",
+        " is still incomplete",
+        " remains incomplete",
+        " remain incomplete",
+        " is still in progress",
+        " remains in progress",
+        " is underway",
+        " is partially",
+        " is blocked",
+        " not yet complete",
+        " not yet finished",
+        " not yet done",
+    ];
+    let lead: String = answer
+        .trim()
+        .split("\n\n")
+        .next()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !matches!(c, '*' | '_' | '#' | '`'))
+        .collect::<String>()
+        .to_lowercase();
+    let first = lead.split(['.', '!', '\n']).next().unwrap_or_default();
+    let first = format!(" {}", first.replace('\u{2019}', "'"));
+    NOT_DONE.iter().any(|phrase| first.contains(phrase))
 }
 
 /// Whether a final answer's status (see the behavior layer's

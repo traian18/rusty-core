@@ -349,6 +349,7 @@ impl ToolExecutor for Calculator {
             call_id: "toolu_fixture".to_string(),
             output: serde_json::json!({"value": 4}),
             is_error: false,
+            hints: Vec::new(),
         })
     }
 }

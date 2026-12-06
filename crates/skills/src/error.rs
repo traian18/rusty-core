@@ -38,6 +38,20 @@ pub enum SkillError {
     )]
     InvalidName { path: PathBuf, name: String },
 
+    #[error("{path}: frontmatter field `{field}` is invalid: {reason}")]
+    InvalidField {
+        path: PathBuf,
+        field: &'static str,
+        reason: String,
+    },
+
+    #[error("{dropped}: guide {name:?} is also defined by another repository ({kept}); that one is used")]
+    DuplicateRepositoryGuide {
+        name: String,
+        kept: PathBuf,
+        dropped: PathBuf,
+    },
+
     #[error("unknown skill {0:?}")]
     UnknownSkill(String),
 
@@ -49,6 +63,31 @@ pub enum SkillError {
 }
 
 impl SkillError {
+    /// The file or folder the problem is about, when there is one.
+    pub fn path(&self) -> Option<&std::path::Path> {
+        match self {
+            Self::Io { path, .. }
+            | Self::MissingFrontmatter { path }
+            | Self::MissingField { path, .. }
+            | Self::NameMismatch { path, .. }
+            | Self::InvalidName { path, .. }
+            | Self::InvalidField { path, .. } => Some(path),
+            Self::DuplicateRepositoryGuide { dropped, .. } => Some(dropped),
+            Self::UnknownSkill(_) | Self::PathEscape { .. } | Self::NoSuchFile { .. } => None,
+        }
+    }
+
+    /// The problem as data a client can list (path and reason).
+    pub fn to_problem(&self) -> rusty_protocol::approaches::CatalogProblem {
+        rusty_protocol::approaches::CatalogProblem {
+            path: self
+                .path()
+                .map(|path| path.display().to_string())
+                .unwrap_or_default(),
+            reason: self.to_string(),
+        }
+    }
+
     pub(crate) fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
         Self::Io {
             path: path.into(),
