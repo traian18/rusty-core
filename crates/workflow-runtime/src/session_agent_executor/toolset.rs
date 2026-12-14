@@ -19,11 +19,27 @@ pub(super) struct StepTools {
     pub research_tools: Vec<String>,
 }
 
+/// The tools a step scoped to `tools` may call: a step scoped to `write_file` may also use its
+/// aliases (`edit_file`, `apply_changes`). apply_changes runs the project's check after its
+/// edits, so a step that may not run checks changes files with edit_file instead. A step that
+/// may run them gets apply_changes in place of edit_file: with both offered, models kept making
+/// one edit_file call per turn and checked later, or never.
+fn scoped_names(tools: &[String]) -> Vec<String> {
+    let mut names = with_aliases(tools);
+    if names.iter().any(|tool| tool == "run_check") {
+        if names.iter().any(|tool| tool == "apply_changes") {
+            names.retain(|tool| tool != "edit_file");
+        }
+    } else {
+        names.retain(|tool| tool != "apply_changes");
+    }
+    names
+}
+
 impl IsolatedSessionAgentExecutor {
     pub(super) fn step_tools(&self, request: &AgentStepRequest) -> StepTools {
-        // A step scoped to `write_file` may also use its aliases (`edit_file`), and one that may
-        // read may ask for research.
-        let mut names = with_aliases(&request.tools);
+        // A step that may read may ask for research.
+        let mut names = scoped_names(&request.tools);
         let research_tools: Vec<String> = names
             .iter()
             .filter(|tool| RESEARCH_TOOLS.contains(&tool.as_str()))
@@ -103,4 +119,49 @@ fn capability_of(
             delegatable: false,
         },
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scoped_names;
+
+    fn scoped(tools: &[&str]) -> Vec<String> {
+        scoped_names(
+            &tools
+                .iter()
+                .map(|tool| tool.to_string())
+                .collect::<Vec<_>>(),
+        )
+    }
+
+    #[test]
+    fn a_step_that_may_write_and_check_gets_apply_changes() {
+        let build = scoped(&["read_file", "write_file", "run_check"]);
+        assert!(build.iter().any(|tool| tool == "apply_changes"));
+        // apply_changes takes edit_file's place; write_file stays for whole files.
+        assert!(!build.iter().any(|tool| tool == "edit_file"));
+        assert!(build.iter().any(|tool| tool == "write_file"));
+        // run_command admits run_check, so it admits apply_changes too.
+        assert!(scoped(&["write_file", "run_command"])
+            .iter()
+            .any(|tool| tool == "apply_changes"));
+    }
+
+    #[test]
+    fn a_step_that_may_not_run_checks_edits_without_apply_changes() {
+        let writer = scoped(&["read_file", "write_file"]);
+        assert!(!writer.iter().any(|tool| tool == "apply_changes"));
+        assert!(writer.iter().any(|tool| tool == "edit_file"));
+        assert!(!scoped(&["read_file", "run_check"])
+            .iter()
+            .any(|tool| tool == "apply_changes"));
+    }
+
+    #[test]
+    fn a_step_scoped_to_edit_file_alone_keeps_it() {
+        // edit_file does not admit apply_changes, so taking it away would leave no way to edit.
+        let editor = scoped(&["read_file", "edit_file", "run_check"]);
+        assert!(editor.iter().any(|tool| tool == "edit_file"));
+        assert!(!editor.iter().any(|tool| tool == "apply_changes"));
+    }
 }

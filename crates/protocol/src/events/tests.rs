@@ -585,6 +585,7 @@ fn event_tool_call_completed_roundtrip() {
         result: ToolResultSummary {
             has_error: false,
             output_preview: "42".into(),
+            hints: Vec::new(),
         },
     };
     let env = envelope_for(event);
@@ -783,6 +784,7 @@ fn all_event_variants_roundtrip() {
             result: ToolResultSummary {
                 has_error: false,
                 output_preview: "ok".into(),
+                hints: Vec::new(),
             },
         },
         AgentEvent::PermissionRequested {

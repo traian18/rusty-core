@@ -27,6 +27,7 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
+use rusty_protocol::tools::{hinted_changes, hinted_check, ToolHint};
 use rusty_runtime::traits::ToolRegistry;
 #[cfg(test)]
 use rusty_supervision::error_count;
@@ -205,6 +206,7 @@ impl Watchdog {
     /// Records a finished call and says whether to nudge or stop. A stop
     /// wins over a nudge of the same call; of several nudges the first
     /// (the call count, then the file's) is given.
+    #[cfg(test)]
     pub(crate) fn observe(
         &self,
         tool: &str,
@@ -212,13 +214,31 @@ impl Watchdog {
         failed: bool,
         output: &Value,
     ) -> Verdict {
+        self.observe_reported(tool, arguments, failed, output, &[])
+    }
+
+    /// [`Self::observe`] for a call that may report, in `hints`, edits and a
+    /// check beyond its name (apply_changes): they count as the edits and
+    /// check they are, so a combined call whose check failed is not a failed
+    /// edit.
+    pub(crate) fn observe_reported(
+        &self,
+        tool: &str,
+        arguments: &Value,
+        failed: bool,
+        output: &Value,
+        hints: &[ToolHint],
+    ) -> Verdict {
         let mut signals = self.signals.lock().unwrap();
-        let found = signals.monitor.on_tool_result(
+        let changed = hinted_changes(hints);
+        let found = signals.monitor.on_reported_tool_result(
             &self.monitor_limits,
             tool,
             arguments,
             failed,
             &output_text(output),
+            changed.as_deref(),
+            hinted_check(hints).map(|(check, passed, _)| (check, passed)),
         );
         if let Some(signal) = found.iter().find(|signal| signal.level == Level::Stop) {
             let reason = format!(
@@ -312,10 +332,13 @@ impl rusty_tool_api::ToolExecutor for WatchedTool {
         }
         let arguments = input.arguments.clone();
         let mut result = self.inner.execute(input, cancel).await?;
-        match self
-            .watchdog
-            .observe(&self.name, &arguments, result.is_error, &result.output)
-        {
+        match self.watchdog.observe_reported(
+            &self.name,
+            &arguments,
+            result.is_error,
+            &result.output,
+            &result.hints,
+        ) {
             Verdict::Fine => {}
             Verdict::Nudge(note) => result.output = with_note(result.output, &note),
             Verdict::Stop(reason) => result.output = with_note(result.output, &stop_note(&reason)),

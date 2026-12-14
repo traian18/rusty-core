@@ -326,6 +326,7 @@ mod tests {
             result: ToolResultSummary {
                 has_error: true,
                 output_preview: "boom".into(),
+                hints: Vec::new(),
             },
         });
 

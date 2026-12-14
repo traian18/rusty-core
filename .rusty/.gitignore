@@ -26,6 +26,7 @@
 # runs/: event logs of agent and workflow runs
 # goals/: goal loops (/goal): each goal's targets, plan, measurements and journal; <id>.checkpoint.json names the snapshot the running pass started from
 # findings/: long answers the agent saved as documents
+# investigations/: reverse-engineering and debugging case files (/investigate): each one's hypotheses, evidence and behaviour model (case.md), with long outputs under evidence/
 # metrics/: usage and code health history
 # observability/: traces of model and tool calls
 # notepad.txt: the notepad

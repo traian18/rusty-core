@@ -257,6 +257,7 @@ fn tool_pair(name: &str, output: &str) -> (AgentMessage, AgentMessage, ToolCallI
             result: ToolResultSummary {
                 has_error: false,
                 output_preview: output.to_string(),
+                hints: Vec::new(),
             },
         }],
         created_at: Timestamp::now(),

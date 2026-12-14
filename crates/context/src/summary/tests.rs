@@ -611,6 +611,7 @@ async fn an_anchored_summary_keeps_the_task_and_the_latest_plan() {
             result: ToolResultSummary {
                 has_error: false,
                 output_preview: "1 open".into(),
+                hints: Vec::new(),
             },
         }],
         created_at: Timestamp::now(),

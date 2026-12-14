@@ -269,6 +269,7 @@ mod tests {
                         result: rusty_protocol::tools::ToolResultSummary {
                             output_preview: "Authorization: Bearer abcdefghijklmnop".into(),
                             has_error: false,
+                            hints: Vec::new(),
                         },
                     },
                     ContentBlock::Image {

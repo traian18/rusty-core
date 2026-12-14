@@ -99,6 +99,47 @@ fn each_check_is_compared_with_itself() {
 }
 
 #[test]
+fn apply_changes_is_judged_by_its_check_like_run_check() {
+    let changes =
+        json!({ "edits": [{ "path": "src/a.ts", "old_string": "a", "new_string": "b" }] });
+    let hints = |errors: u32| {
+        (
+            json!({ "error": format!("CHECK typecheck (ide): FAILED\n  {errors} errors:\n  - a.ts:1") }),
+            vec![
+                ToolHint::FilesChanged {
+                    paths: vec!["src/a.ts".into()],
+                },
+                ToolHint::CheckRan {
+                    check: "typecheck".into(),
+                    passed: false,
+                    narrowed: false,
+                },
+            ],
+        )
+    };
+    // Fixing its errors call by call is progress, though every call failed.
+    let fixing = Watchdog::new(Limits::default());
+    for errors in [29, 28, 16, 14, 12, 11, 2, 1] {
+        let (out, reported) = hints(errors);
+        assert_eq!(
+            fixing.observe_reported("apply_changes", &changes, true, &out, &reported),
+            Verdict::Fine,
+            "{errors}"
+        );
+    }
+    // Stuck at the same errors, it is stopped as a stuck run_check would be.
+    let stuck = Watchdog::new(Limits::default());
+    let verdicts: Vec<_> = (0..7)
+        .map(|_| {
+            let (out, reported) = hints(29);
+            stuck.observe_reported("apply_changes", &changes, true, &out, &reported)
+        })
+        .collect();
+    assert!(matches!(verdicts[3], Verdict::Nudge(_)));
+    assert!(matches!(verdicts[6], Verdict::Stop(_)));
+}
+
+#[test]
 fn checks_stuck_at_the_same_errors_stop() {
     let dog = Watchdog::new(Limits::default());
     let out = json!("typecheck: FAILED\n  29 errors:");

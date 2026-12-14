@@ -102,6 +102,62 @@ impl MonitorState {
         signals
     }
 
+    /// [`Self::on_tool_result`] for a call that may report doing more than its
+    /// name says (see `ToolHint::FilesChanged` / `CheckRan`): `changed` and
+    /// `check` are what its hints reported, counted as the edits and the check
+    /// they are. An edit or check tool is counted by its name already, so its
+    /// reports add nothing.
+    #[allow(clippy::too_many_arguments)]
+    pub fn on_reported_tool_result(
+        &mut self,
+        limits: &Limits,
+        tool: &str,
+        arguments: &Value,
+        failed: bool,
+        output: &str,
+        changed: Option<&[&str]>,
+        check: Option<(&str, bool)>,
+    ) -> Vec<Signal> {
+        if is_edit(tool) || is_check(tool) || (changed.is_none() && check.is_none()) {
+            return self.on_tool_result(limits, tool, arguments, failed, output);
+        }
+        // Like an edit that worked and then a check: when its edits were kept,
+        // only its check can fail, and that is counted with the check below.
+        let changed = changed.unwrap_or_default();
+        let kept = !changed.is_empty();
+        let mut signals = self.on_tool_result(limits, tool, arguments, failed && !kept, output);
+        signals.extend(self.on_reported_activity(limits, changed, check, output));
+        signals
+    }
+
+    /// The files a combined call changed and the check it ran, counted after
+    /// [`Self::on_tool_result`] already counted the call itself and its error.
+    pub(crate) fn on_reported_activity(
+        &mut self,
+        limits: &Limits,
+        changed: &[&str],
+        check: Option<(&str, bool)>,
+        output: &str,
+    ) -> Vec<Signal> {
+        let mut readings = Vec::new();
+        for path in changed {
+            let path = path.trim_start_matches("./");
+            self.count_edit(limits, path, false, &mut readings);
+        }
+        if let Some((check, passed)) = check {
+            let arguments = serde_json::json!({ "check": check });
+            self.count_errors(limits, !passed, &mut readings);
+            self.count_check(limits, &arguments, !passed, output, &mut readings);
+        }
+        let mut signals = self.crossed(readings);
+        if limits.decision_points {
+            for path in changed {
+                signals.extend(self.outside_plan(path.trim_start_matches("./")));
+            }
+        }
+        signals
+    }
+
     /// The model proposed a final answer with this status line (lower-cased,
     /// empty when it had none). Every answer that is not done is reported.
     pub fn on_final_answer(&mut self, limits: &Limits, status: &str) -> Vec<Signal> {

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use rusty_protocol::events::AgentEvent;
+use rusty_protocol::tools::{hinted_changes, hinted_check, ToolHint};
 use rusty_workflow_core::{CommandRun, StepActions};
 use serde_json::Value;
 
@@ -41,6 +42,7 @@ impl ActionRecorder {
             AgentEvent::ToolCallCompleted { call_id, result } => {
                 if let Some((name, arguments)) = self.pending.remove(&call_id.to_string()) {
                     self.record(&name, &arguments, result.has_error, &result.output_preview);
+                    self.record_hinted(&result.hints);
                 }
             }
             AgentEvent::ToolCallDenied { call_id, .. } => {
@@ -54,6 +56,25 @@ impl ActionRecorder {
     /// command or check can take minutes without the attempt sending anything.
     pub(crate) fn calls_in_flight(&self) -> bool {
         !self.pending.is_empty()
+    }
+
+    /// What a call's hints say it did. A combined call (`apply_changes`) is
+    /// recorded from these alone: its result is an error when its check
+    /// failed, yet the files it changed stay changed.
+    fn record_hinted(&mut self, hints: &[ToolHint]) {
+        let actions = &mut self.actions;
+        if let Some(paths) = hinted_changes(hints) {
+            for path in paths {
+                push_unique(
+                    &mut actions.files_changed,
+                    path.to_owned(),
+                    MAX_FILES_CHANGED,
+                );
+            }
+        }
+        if let Some((check, passed, _)) = hinted_check(hints) {
+            push_command(actions, format!("check: {check}"), !passed);
+        }
     }
 
     fn record(&mut self, name: &str, arguments: &Value, failed: bool, output: &str) {

@@ -7,7 +7,7 @@
 
 use rusty_protocol::effects::AgentEffect;
 use rusty_protocol::events::AgentEvent;
-use rusty_protocol::tools::ToolCall;
+use rusty_protocol::tools::{hinted_changes, hinted_check, ToolCall, ToolHint};
 use rusty_protocol::usage::ModelUsage;
 use rusty_supervision::{
     file_argument, is_check, preview_text, prompt_tokens, Level, Limits, Signal, SignalKind,
@@ -40,9 +40,9 @@ impl Agent {
     }
 
     /// Counts what outcomes are measured by: failed checks and signals.
-    fn count_for_outcomes(&mut self, tool: &str, has_error: bool, signals: &[Signal]) {
+    fn count_for_outcomes(&mut self, failed_check: bool, signals: &[Signal]) {
         let ledger = &mut self.state.behavior.run.approaches;
-        if has_error && is_check(tool) {
+        if failed_check {
             ledger.failed_checks += 1;
         }
         ledger.signals += u32::try_from(signals.len()).unwrap_or(u32::MAX);
@@ -73,6 +73,7 @@ impl Agent {
         &mut self,
         call: &ToolCall,
         has_error: bool,
+        hints: &[ToolHint],
         preview: &mut String,
         effects: &mut Vec<AgentEffect>,
     ) {
@@ -80,14 +81,23 @@ impl Agent {
             return;
         };
         let text = preview_text(preview);
-        let signals = self.state.behavior.run.monitor.on_tool_result(
+        let monitor = &mut self.state.behavior.run.monitor;
+        let hinted = hinted_check(hints).map(|(check, passed, _)| (check, passed));
+        let changed = hinted_changes(hints);
+        let signals = monitor.on_reported_tool_result(
             &limits,
             &call.name,
             &call.arguments,
             has_error,
             &text,
+            changed.as_deref(),
+            hinted,
         );
-        self.count_for_outcomes(&call.name, has_error, &signals);
+        let failed_check = match hinted {
+            Some((_, passed)) => !passed,
+            None => has_error && is_check(&call.name),
+        };
+        self.count_for_outcomes(failed_check, &signals);
         let kinds = signal_names(&signals);
         self.note_stall_signals(&kinds, false);
         if self.monitor_enabled() {
@@ -122,7 +132,7 @@ impl Agent {
             return Vec::new();
         };
         let signals = self.state.behavior.run.monitor.on_request(&limits, tokens);
-        self.count_for_outcomes("", false, &signals);
+        self.count_for_outcomes(false, &signals);
         self.hold_signals(signal_names(&signals));
         if self.monitor_enabled() {
             self.route_signals(signals)
@@ -150,7 +160,7 @@ impl Agent {
             .run
             .monitor
             .on_final_answer(&limits, &status);
-        self.count_for_outcomes("", false, &signals);
+        self.count_for_outcomes(false, &signals);
         let kinds = signal_names(&signals);
         self.note_stall_signals(&kinds, true);
         self.hold_final_signals(kinds);

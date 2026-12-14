@@ -128,12 +128,65 @@ pub enum ToolHint {
         #[serde(default)]
         condensed: bool,
     },
+    /// The call changed these files, whatever the tool is called and even
+    /// when its result is an error (a combined tool whose edits were kept but
+    /// whose check failed). Paths as the tool was given them.
+    FilesChanged { paths: Vec<String> },
+    /// The call ran one of the project's own checks (typecheck, lint, test,
+    /// build) and this is its verdict.
+    CheckRan {
+        check: String,
+        passed: bool,
+        /// Narrowed to one test or file, so it says nothing about the whole project.
+        #[serde(default)]
+        narrowed: bool,
+    },
+}
+
+/// The files the call's hints say it changed; `None` when they say nothing
+/// about it, so the caller falls back to what the tool's name implies.
+pub fn hinted_changes(hints: &[ToolHint]) -> Option<Vec<&str>> {
+    let mut found = false;
+    let mut paths = Vec::new();
+    for hint in hints {
+        if let ToolHint::FilesChanged { paths: changed } = hint {
+            found = true;
+            paths.extend(changed.iter().map(String::as_str));
+        }
+    }
+    found.then_some(paths)
+}
+
+/// The check the call's hints say it ran: `(check, passed, narrowed)`. A
+/// call that checked several projects reports a failed check first: one
+/// failure fails the call.
+pub fn hinted_check(hints: &[ToolHint]) -> Option<(&str, bool, bool)> {
+    let checks = hints.iter().filter_map(|hint| match hint {
+        ToolHint::CheckRan {
+            check,
+            passed,
+            narrowed,
+        } => Some((check.as_str(), *passed, *narrowed)),
+        _ => None,
+    });
+    let mut first = None;
+    for check in checks {
+        if !check.1 {
+            return Some(check);
+        }
+        first.get_or_insert(check);
+    }
+    first
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolResultSummary {
     pub has_error: bool,
     pub output_preview: String,
+    /// The result's hints, for observers that only see the summary (the
+    /// workflow journal). Never part of what the model reads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hints: Vec<ToolHint>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -206,6 +259,64 @@ mod tests {
         assert_eq!(json["hints"][1]["kind"], "approach_delivered");
         let back: ToolResult = serde_json::from_value(json).unwrap();
         assert_eq!(back.hints, result.hints);
+    }
+
+    #[test]
+    fn activity_hints_have_a_wire_shape_the_ide_can_write() {
+        let hints: Vec<ToolHint> = serde_json::from_value(serde_json::json!([
+            {"kind": "files_changed", "paths": ["src/a.ts", "src/b.ts"]},
+            {"kind": "check_ran", "check": "typecheck", "passed": false},
+        ]))
+        .unwrap();
+        assert_eq!(hinted_changes(&hints), Some(vec!["src/a.ts", "src/b.ts"]));
+        assert_eq!(hinted_check(&hints), Some(("typecheck", false, false)));
+        let two = vec![
+            ToolHint::CheckRan {
+                check: "typecheck".into(),
+                passed: true,
+                narrowed: false,
+            },
+            ToolHint::CheckRan {
+                check: "build".into(),
+                passed: false,
+                narrowed: false,
+            },
+        ];
+        assert_eq!(
+            hinted_check(&two),
+            Some(("build", false, false)),
+            "a failure wins"
+        );
+    }
+
+    #[test]
+    fn calls_without_activity_hints_say_nothing_about_activity() {
+        let hints = vec![ToolHint::GuidelineViolation {
+            rule: "limits".into(),
+            path: "src/a.rs".into(),
+            severity: "error".into(),
+        }];
+        assert_eq!(hinted_changes(&hints), None);
+        assert_eq!(hinted_check(&hints), None);
+        // A combined call that wrote nothing still says so.
+        let none = vec![ToolHint::FilesChanged { paths: Vec::new() }];
+        assert_eq!(hinted_changes(&none), Some(Vec::new()));
+    }
+
+    #[test]
+    fn summaries_without_hints_keep_their_old_wire_shape() {
+        let summary = ToolResultSummary {
+            has_error: false,
+            output_preview: "ok".into(),
+            hints: Vec::new(),
+        };
+        assert!(serde_json::to_value(&summary)
+            .unwrap()
+            .get("hints")
+            .is_none());
+        let old = serde_json::json!({"has_error": true, "output_preview": "x"});
+        let back: ToolResultSummary = serde_json::from_value(old).unwrap();
+        assert!(back.hints.is_empty());
     }
 
     #[test]

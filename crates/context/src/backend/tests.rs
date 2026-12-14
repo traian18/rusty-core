@@ -285,6 +285,7 @@ async fn tool_pairs_survive_context_truncation() {
                 result: ToolResultSummary {
                     has_error: false,
                     output_preview: "important retained file contents".into(),
+                    hints: Vec::new(),
                 },
             }],
             created_at: Timestamp::now(),

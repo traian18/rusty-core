@@ -25,6 +25,10 @@
 /// particular names `run_check`, which matches only that tool.
 const ALIASES: &[(&str, &str)] = &[
     ("edit_file", "write_file"),
+    // Edits, then checks: it follows `write_file`, so a rule denying writes
+    // binds it too. The check it ran is recorded as a `run_check` call of its
+    // own (see `BehaviorState::note_executed_hinted`).
+    ("apply_changes", "write_file"),
     ("run_check", "run_command"),
     ("install_dependencies", "run_command"),
 ];
@@ -117,6 +121,7 @@ mod tests {
     #[test]
     fn an_alias_follows_its_tool_and_nothing_else_does() {
         assert_eq!(followed_tool("edit_file"), Some("write_file"));
+        assert_eq!(followed_tool("apply_changes"), Some("write_file"));
         assert_eq!(followed_tool("run_check"), Some("run_command"));
         assert_eq!(followed_tool("install_dependencies"), Some("run_command"));
         assert_eq!(followed_tool("run_command"), None);
@@ -167,6 +172,7 @@ mod tests {
                 "write_file",
                 "run_command",
                 "edit_file",
+                "apply_changes",
                 "run_check",
                 "install_dependencies",
                 "project_info",
@@ -204,6 +210,7 @@ mod tests {
                 "read_file",
                 "write_file",
                 "edit_file",
+                "apply_changes",
                 "project_info",
                 "request_research",
                 "repo_context",
@@ -221,6 +228,7 @@ mod tests {
             names(&[
                 "write_file",
                 "edit_file",
+                "apply_changes",
                 "repo_overview",
                 "repo_health",
                 "repo_risk",

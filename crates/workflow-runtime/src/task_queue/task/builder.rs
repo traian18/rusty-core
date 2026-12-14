@@ -60,7 +60,7 @@ fn instructions(general: &str, job: &TaskRun<'_>, input: &Value) -> String {
         text.push_str("\n\nYour last build added the typecheck errors in workflow_input.previous_attempt.new_errors (the workflow checked it). Fix them first; errors that were there before this task are not yours.");
     }
     if input["previous_attempt"]["unchanged"] == true {
-        text.push_str("\n\nYour last attempt ended without changing any file (the workflow compared the tree), so the task was never tried. Its size, its blast radius and how widely the code is used are not blockers: they mean more mechanical edits and more tests. Do not survey or measure again what workflow_input.previous_attempt already found; make the first change of your plan now with edit_file or write_file, then continue until the step is done. Use checkpoint only if you get stuck after real edits.");
+        text.push_str("\n\nYour last attempt ended without changing any file (the workflow compared the tree), so the task was never tried. Its size, its blast radius and how widely the code is used are not blockers: they mean more mechanical edits and more tests. Do not survey or measure again what workflow_input.previous_attempt already found; make the first change of your plan now with the file-editing tool you have (apply_changes, edit_file or write_file), then continue until the step is done. Use checkpoint only if you get stuck after real edits.");
     }
     text
 }

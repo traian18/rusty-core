@@ -590,6 +590,49 @@ fn since_last_call_with_an_outcome_means_a_passing_check_since_the_last_edit() {
 }
 
 #[test]
+fn a_combined_edit_and_check_counts_as_a_kept_write_and_a_check_of_its_own() {
+    use rusty_protocol::tools::ToolHint;
+    let mut state = state_with(json!([
+        { "id": "verified", "on": "BeforeModelRequest",
+          "when": { "since_last_call": { "of": "write_file", "called": "run_check", "outcome": "succeeded", "gte": 1 } },
+          "do": { "inject": { "text": "verified" } } },
+        { "id": "check-failed", "on": "BeforeModelRequest",
+          "when": { "calls": { "tool": "run_check", "outcome": "failed", "gte": 1 } },
+          "do": { "inject": { "text": "a check failed" } } },
+        { "id": "wrote", "on": "BeforeModelRequest",
+          "when": { "calls": { "tool": "write_file", "outcome": "succeeded", "gte": 1 } },
+          "do": { "inject": { "text": "wrote" } } }
+    ]));
+    let changed = ToolHint::FilesChanged {
+        paths: vec!["src/a.ts".into()],
+    };
+    let check = |passed| ToolHint::CheckRan {
+        check: "typecheck".into(),
+        passed,
+        narrowed: false,
+    };
+    // Its edits were kept but its check failed: the call's result is an error.
+    state.note_executed_hinted("apply_changes", true, &[changed.clone(), check(false)]);
+    assert_eq!(
+        fired_on_new_turn(&mut state),
+        ["check-failed", "wrote"],
+        "a kept write and a failed check, not a failed write"
+    );
+    state.note_executed_hinted("apply_changes", false, &[changed, check(true)]);
+    assert_eq!(
+        fired_on_new_turn(&mut state),
+        ["verified", "check-failed", "wrote"],
+        "its passing check came after its edits"
+    );
+    // Without activity hints a call is recorded as before.
+    state.note_executed_hinted("write_file", true, &[]);
+    assert_eq!(
+        state.run.executed.last().map(|call| call.failed),
+        Some(true)
+    );
+}
+
+#[test]
 fn turns_since_call_with_an_outcome_ignores_calls_with_the_other_outcome() {
     let mut state = state_with(json!([
         { "id": "stale-pass", "on": "BeforeModelRequest",

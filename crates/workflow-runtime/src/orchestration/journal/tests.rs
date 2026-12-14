@@ -23,8 +23,50 @@ fn call(recorder: &mut ActionRecorder, name: &str, arguments: Value, failed: boo
         result: ToolResultSummary {
             has_error: failed,
             output_preview: output.into(),
+            hints: Vec::new(),
         },
     });
+}
+
+#[test]
+fn a_combined_call_is_recorded_from_its_hints_even_when_its_check_failed() {
+    use rusty_protocol::tools::ToolHint;
+    let mut recorder = ActionRecorder::default();
+    let id = ToolCallId::new();
+    recorder.observe(&AgentEvent::ToolCallRequested {
+        call: ToolCall {
+            id,
+            name: "apply_changes".into(),
+            arguments: json!({"edits": [{"path": "src/a.ts"}, {"path": "src/b.ts"}]}),
+        },
+    });
+    recorder.observe(&AgentEvent::ToolCallCompleted {
+        call_id: id,
+        result: ToolResultSummary {
+            has_error: true,
+            output_preview: "APPLIED 2 edits in 2 files (kept). CHECK typecheck: FAILED".into(),
+            hints: vec![
+                ToolHint::FilesChanged {
+                    paths: vec!["src/a.ts".into(), "src/b.ts".into()],
+                },
+                ToolHint::CheckRan {
+                    check: "typecheck".into(),
+                    passed: false,
+                    narrowed: false,
+                },
+            ],
+        },
+    });
+    let actions = recorder.finish();
+    assert_eq!(actions.files_changed, vec!["src/a.ts", "src/b.ts"]);
+    assert_eq!(
+        actions.commands,
+        vec![CommandRun {
+            command: "check: typecheck".into(),
+            failed: true,
+        }]
+    );
+    assert_eq!(actions.tool_errors, 1);
 }
 
 #[test]

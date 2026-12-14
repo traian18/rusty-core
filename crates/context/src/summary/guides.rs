@@ -118,6 +118,7 @@ mod tests {
             result: ToolResultSummary {
                 has_error: false,
                 output_preview: output.to_owned(),
+                hints: Vec::new(),
             },
         }
     }

@@ -88,6 +88,7 @@ fn tool_completed(context: &StepContext, call_id: rusty_protocol::ids::ToolCallI
             result: rusty_protocol::tools::ToolResultSummary {
                 has_error: false,
                 output_preview: String::new(),
+                hints: Vec::new(),
             },
         },
     ));

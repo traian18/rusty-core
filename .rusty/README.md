@@ -20,6 +20,7 @@ repository's own `.gitignore` ignores `/.rusty`, remove that line to share the s
 | `runs/` | no | event logs of agent and workflow runs |
 | `goals/` | no | goal loops (/goal): each goal's targets, plan, measurements and journal; <id>.checkpoint.json names the snapshot the running pass started from |
 | `findings/` | no | long answers the agent saved as documents |
+| `investigations/` | no | reverse-engineering and debugging case files (/investigate): each one's hypotheses, evidence and behaviour model (case.md), with long outputs under evidence/ |
 | `metrics/` | no | usage and code health history |
 | `observability/` | no | traces of model and tool calls |
 | `notepad.txt` | no | the notepad |

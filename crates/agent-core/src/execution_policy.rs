@@ -78,7 +78,10 @@ fn is_unconditionally_allowed(name: &str) -> bool {
 }
 
 fn is_write_tool(name: &str) -> bool {
-    matches!(name, "write_file" | "edit_file" | "fs.edit")
+    matches!(
+        name,
+        "write_file" | "edit_file" | "fs.edit" | "apply_changes"
+    )
 }
 
 fn is_command_tool(name: &str) -> bool {
@@ -99,7 +102,9 @@ fn tool_permission(name: &str) -> Option<&'static str> {
     match name {
         "read_file" | "fs.read" | "open_document" | "project_info" | "request_research"
         | "workflow_catalog" | "repo_context" | "repo_wiki" | "spec_context" => Some("read_file"),
-        "write_file" | "edit_file" | "fs.edit" => Some("write_file"),
+        // `apply_changes` also runs the project's check after its edits, but
+        // only where the IDE offers `run_check` (see applyChanges/ in the IDE).
+        "write_file" | "edit_file" | "fs.edit" | "apply_changes" => Some("write_file"),
         "save_workflow" => Some("save_workflow"),
         // Writes only its own case files under .rusty/investigations, in any mode.
         "investigation" => Some("investigation"),

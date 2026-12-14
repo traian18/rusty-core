@@ -174,7 +174,11 @@ export type RunOutcomeKind = "passed" | "failed" | "stalled";
 /** A structured fact on a tool result for the harness, never shown to the model. */
 export type ToolHint =
   | { kind: "guideline_violation"; rule: string; path: string; severity: string }
-  | { kind: "approach_delivered"; id: string; version: number; condensed?: boolean };
+  | { kind: "approach_delivered"; id: string; version: number; condensed?: boolean }
+  /** The call changed these files, even when its result is an error (a combined edit-and-check whose check failed). */
+  | { kind: "files_changed"; paths: string[] }
+  /** The call ran one of the project's own checks; `narrowed` when it ran only one test or file. */
+  | { kind: "check_ran"; check: string; passed: boolean; narrowed?: boolean };
 
 export interface ToolCall {
   id: ToolCallId;
@@ -190,6 +194,8 @@ export interface ToolProgress {
 export interface ToolResultSummary {
   has_error: boolean;
   output_preview: string;
+  /** The result's hints, for observers of the event; absent when there are none. */
+  hints?: ToolHint[];
 }
 
 export interface PermissionRequest {

@@ -100,6 +100,7 @@ mod tests {
                 result: ToolResultSummary {
                     has_error: false,
                     output_preview: "ok".into(),
+                    hints: Vec::new(),
                 },
             }],
             created_at: Timestamp::now(),

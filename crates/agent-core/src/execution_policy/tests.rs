@@ -81,6 +81,24 @@ fn edit_file_follows_the_write_file_grant_and_never_runs_in_plan_mode() {
 }
 
 #[test]
+fn apply_changes_is_a_write_and_follows_the_write_file_grant() {
+    let mut policy = ExecutionPolicy {
+        mode: ExecutionMode::Execute,
+        enabled_tools: vec!["write_file".into()],
+        allowed_mcp_servers: vec![],
+    };
+    assert!(allows_tool(&policy, "apply_changes"));
+    policy.mode = ExecutionMode::Plan;
+    assert!(!allows_tool(&policy, "apply_changes"));
+    policy.mode = ExecutionMode::Execute;
+    policy.enabled_tools = vec!["read_file".into(), "run_command".into()];
+    assert!(
+        !allows_tool(&policy, "apply_changes"),
+        "a command grant alone does not let it write"
+    );
+}
+
+#[test]
 fn run_check_needs_everything_run_command_needs() {
     let mut policy = ExecutionPolicy {
         mode: ExecutionMode::Execute,

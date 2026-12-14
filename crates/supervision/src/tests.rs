@@ -116,6 +116,111 @@ fn tokens_since_the_last_edit_note_then_advise_and_an_edit_resets_them() {
 }
 
 #[test]
+fn a_combined_call_counts_its_reported_edits_and_check() {
+    let limits = Limits::run();
+    let mut state = MonitorState::default();
+    for _ in 0..10 {
+        state.on_request(&limits, 100_000);
+    }
+    // apply_changes: its name is neither an edit nor a check.
+    let args = json!({ "edits": [{ "path": "src/a.ts" }] });
+    let first = state.on_reported_tool_result(
+        &limits,
+        "apply_changes",
+        &args,
+        true,
+        "2 errors",
+        Some(&["./src/a.ts"]),
+        Some(("typecheck", false)),
+    );
+    assert!(first.is_empty(), "one failure is not a repeat");
+    let after: Vec<_> = (0..9)
+        .flat_map(|_| state.on_request(&limits, 100_000))
+        .collect();
+    assert!(
+        after.is_empty(),
+        "its edits reset the tokens since the last edit"
+    );
+    let second = state.on_reported_tool_result(
+        &limits,
+        "apply_changes",
+        &args,
+        true,
+        "2 errors",
+        Some(&["src/a.ts"]),
+        Some(("typecheck", false)),
+    );
+    assert!(
+        second
+            .iter()
+            .any(|s| s.kind == SignalKind::SameCheckFailed && s.value == 2),
+        "the same check failed twice: {second:?}"
+    );
+}
+
+#[test]
+fn a_combined_call_that_kept_its_edits_is_not_a_streak_of_failed_calls() {
+    let limits = Limits::run();
+    let mut state = MonitorState::default();
+    let streak = |signals: &[Signal]| signals.iter().any(|s| s.kind == SignalKind::ErrorStreak);
+    // Each call kept its edits and only its check failed: like edit, check, edit, check.
+    for errors in [9, 7, 5, 3, 1] {
+        let found = state.on_reported_tool_result(
+            &limits,
+            "apply_changes",
+            &json!({ "edits": [{ "path": "src/a.ts" }], "n": errors }),
+            true,
+            &format!("{errors} errors"),
+            Some(&["src/a.ts"]),
+            Some(("typecheck", false)),
+        );
+        assert!(!streak(&found), "{errors}: {found:?}");
+    }
+    // A call whose edits did not apply is a failed call.
+    let failed: Vec<_> = (0..4)
+        .flat_map(|n| {
+            state.on_reported_tool_result(
+                &limits,
+                "apply_changes",
+                &json!({ "n": n }),
+                true,
+                "Nothing was written.",
+                None,
+                None,
+            )
+        })
+        .collect();
+    assert!(streak(&failed), "{failed:?}");
+}
+
+#[test]
+fn a_check_tool_is_counted_by_its_name_not_again_by_its_report() {
+    let limits = Limits::run();
+    let mut state = MonitorState::default();
+    let args = json!({ "check": "typecheck" });
+    let mut failing = || {
+        state.on_reported_tool_result(
+            &limits,
+            "run_check",
+            &args,
+            true,
+            "2 errors",
+            None,
+            Some(("typecheck", false)),
+        )
+    };
+    let same_check = |signals: &[Signal]| {
+        signals
+            .iter()
+            .find(|s| s.kind == SignalKind::SameCheckFailed)
+            .map(|s| s.value)
+    };
+    // Counted twice, the first failure would already be the second.
+    assert_eq!(same_check(&failing()), None);
+    assert_eq!(same_check(&failing()), Some(2));
+}
+
+#[test]
 fn a_dropped_plan_is_a_decision_point_without_a_note() {
     let limits = Limits::run();
     let mut state = MonitorState::default();

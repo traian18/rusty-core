@@ -25,6 +25,7 @@ fn tool_pair(name: &str, output: &str) -> [AgentMessage; 2] {
                 result: ToolResultSummary {
                     has_error: false,
                     output_preview: output.to_string(),
+                    hints: Vec::new(),
                 },
             }],
             created_at: Timestamp::now(),

@@ -5,7 +5,9 @@ use rusty_protocol::effects::AgentEffect;
 use rusty_protocol::events::AgentEvent;
 use rusty_protocol::ids::ToolCallId;
 use rusty_protocol::messages::{AgentMessage, ContentBlock, MessageRole};
-use rusty_protocol::tools::{ToolCall, ToolError, ToolResult, ToolResultSummary};
+use rusty_protocol::tools::{
+    hinted_changes, ToolCall, ToolError, ToolHint, ToolResult, ToolResultSummary,
+};
 
 use crate::agent::Agent;
 use crate::behavior::{RuleEvent, RuleStop, ToolEvent};
@@ -33,7 +35,13 @@ impl Agent {
             preview.push_str("\n\n");
             preview.push_str(&guide);
         }
-        effects.extend(self.record_tool_result(pending.call, true, result.is_error, preview));
+        effects.extend(self.record_tool_result(
+            pending.call,
+            true,
+            result.is_error,
+            preview,
+            result.hints,
+        ));
         effects
     }
 
@@ -66,7 +74,7 @@ impl Agent {
             ),
             other => format!("{other:?}"),
         };
-        self.record_tool_result(pending.call, executed, true, preview)
+        self.record_tool_result(pending.call, executed, true, preview, Vec::new())
     }
 
     /// Records a tool call's outcome: lets the rules see it, adds the result to the transcript,
@@ -77,20 +85,21 @@ impl Agent {
         executed: bool,
         has_error: bool,
         mut preview: String,
+        hints: Vec<ToolHint>,
     ) -> Vec<AgentEffect> {
         let call_id = call.id;
         let mut effects = Vec::new();
         let stop = if executed {
-            self.run_post_tool_rules(&call, has_error, &mut preview, &mut effects)
+            self.run_post_tool_rules(&call, has_error, &hints, &mut preview, &mut effects)
         } else {
             None
         };
         if executed {
-            if !has_error && rusty_supervision::is_edit(&call.name) {
+            if changed_files(&call, has_error, &hints) {
                 let run = &mut self.state.behavior.run;
                 run.edits = run.edits.saturating_add(1);
             }
-            self.monitor_tool_result(&call, has_error, &mut preview, &mut effects);
+            self.monitor_tool_result(&call, has_error, &hints, &mut preview, &mut effects);
         }
         self.append_pending_notes(call_id, &mut preview);
         self.usage.tool_calls = self.usage.tool_calls.saturating_add(1);
@@ -101,6 +110,7 @@ impl Agent {
                 result: ToolResultSummary {
                     has_error,
                     output_preview: preview,
+                    hints,
                 },
             },
         });
@@ -116,12 +126,13 @@ impl Agent {
         &mut self,
         call: &ToolCall,
         has_error: bool,
+        hints: &[ToolHint],
         preview: &mut String,
         effects: &mut Vec<AgentEffect>,
     ) -> Option<RuleStop> {
         self.state
             .behavior
-            .note_executed_with(&call.name, has_error);
+            .note_executed_hinted(&call.name, has_error, hints);
         let event = if has_error {
             RuleEvent::PostToolUseFailure
         } else {
@@ -168,6 +179,7 @@ impl Agent {
                 result: ToolResultSummary {
                     has_error,
                     output_preview: preview.to_owned(),
+                    hints: Vec::new(),
                 },
             }],
             created_at,
@@ -215,5 +227,14 @@ impl Agent {
             }
         }
         effects
+    }
+}
+
+/// Whether the call changed a file: what its hints say, or else what its
+/// name implies (a successful edit or write).
+fn changed_files(call: &ToolCall, has_error: bool, hints: &[ToolHint]) -> bool {
+    match hinted_changes(hints) {
+        Some(paths) => !paths.is_empty(),
+        None => !has_error && rusty_supervision::is_edit(&call.name),
     }
 }

@@ -1,6 +1,6 @@
 //! What the run has done so far, recorded so rule conditions can see it.
 
-use rusty_protocol::tools::ToolCall;
+use rusty_protocol::tools::{hinted_changes, hinted_check, ToolCall, ToolHint};
 
 use crate::behavior::state::BehaviorState;
 
@@ -40,6 +40,22 @@ impl BehaviorState {
                 tool: tool.to_string(),
                 failed,
             });
+    }
+
+    /// Record an executed call with what its hints say it did. A combined
+    /// call (`apply_changes`, which follows `write_file`) that kept its edits
+    /// is a successful write even when its check failed, and the check it ran
+    /// is recorded as a `run_check` call, so a rule asking for a check after
+    /// the last edit sees it. A call without such hints is recorded as
+    /// [`Self::note_executed_with`] records it.
+    pub fn note_executed_hinted(&mut self, tool: &str, failed: bool, hints: &[ToolHint]) {
+        let kept_changes = hinted_changes(hints).is_some_and(|paths| !paths.is_empty());
+        self.note_executed_with(tool, failed && !kept_changes);
+        if let Some((_, passed, _)) = hinted_check(hints) {
+            if tool != "run_check" {
+                self.note_executed_with("run_check", !passed);
+            }
+        }
     }
 
     /// Record the tools the latest request offered the model. Not called for

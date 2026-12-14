@@ -31,6 +31,7 @@ fn call(name: &str, arguments: Value, output: &str) -> Vec<AgentMessage> {
                 result: ToolResultSummary {
                     has_error: false,
                     output_preview: output.into(),
+                    hints: Vec::new(),
                 },
             },
         ),

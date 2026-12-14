@@ -129,6 +129,7 @@ impl FakeHandler {
                         result: ToolResultSummary {
                             has_error: false,
                             output_preview: "read 3 files".into(),
+                            hints: Vec::new(),
                         },
                     },
                 );

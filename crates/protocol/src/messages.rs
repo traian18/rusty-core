@@ -102,6 +102,7 @@ pub fn repair_tool_history(messages: Vec<AgentMessage>) -> Vec<AgentMessage> {
                     result: results.remove(&call.id).unwrap_or_else(|| ToolResultSummary {
                         has_error: true,
                         output_preview: "Tool outcome unavailable: execution may have been interrupted. Inspect the current state before retrying any action; do not assume it failed or succeeded.".into(),
+                        hints: Vec::new(),
                     }),
                 });
                 Some(block)
@@ -156,6 +157,7 @@ mod tests {
             result: ToolResultSummary {
                 has_error: false,
                 output_preview: text.into(),
+                hints: Vec::new(),
             },
         };
         let repaired = repair_tool_history(vec![
@@ -211,6 +213,7 @@ mod tests {
                     result: ToolResultSummary {
                         has_error: false,
                         output_preview: "file".into(),
+                        hints: Vec::new(),
                     },
                 }],
             ),
