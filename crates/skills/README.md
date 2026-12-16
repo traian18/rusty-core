@@ -2,8 +2,8 @@
 
 Runtime-extensible skills. A skill is a directory with a `SKILL.md` (YAML front matter naming and
 describing it, then markdown instructions) plus any files it references. Dropping one into
-`.harness/skills/` gives agents a new capability with no recompilation, and the `skill.load` and
-`skill.read` tools let a model fetch one on demand.
+`.harness/skills/` gives agents a new capability with no recompilation, and the `skill_load` and
+`skill_read` tools let a model fetch one on demand.
 
 ## Why it exists
 
@@ -45,15 +45,15 @@ guides are embedded in the crate (`bundled/`), and any folder overrides one by n
 
 ```text
 .harness/skills/pdf-report/SKILL.md      name: pdf-report, description: ...
-model calls skill.load { name: "pdf-report" }   -> the instructions
-model calls skill.read { name: "pdf-report", path: "template.tex" }
+model calls skill_load { name: "pdf-report" }   -> the instructions
+model calls skill_read { name: "pdf-report", path: "template.tex" }
 ```
 
 ## Public API
 
-- `SkillCatalog`, `SkillsConfig`, `SkillsContextProvider`, `skill_tools` (the `skill.load` and `skill.read`
+- `SkillCatalog`, `SkillsConfig`, `SkillsContextProvider`, `skill_tools` (the `skill_load` and `skill_read`
   executors) and `SkillError`.
-- `approach_tools` (`approach.load`, `approach.find`), `approach_index`, `approach_catalog_prompt`,
+- `approach_tools` (`approach_load`, `approach_find`), `approach_index`, `approach_catalog_prompt`,
   `fingerprint`, `bundled::skills`, `ApproachMeta`, `estimate_tokens`, `body_hash`.
 
 ## Errors
@@ -64,7 +64,7 @@ hide the others.
 ## Design decisions
 
 - **Filesystem discovery stays out of the agent core.**
-- **Paths are confined to the skill's directory**, so `skill.read` cannot reach elsewhere.
+- **Paths are confined to the skill's directory**, so `skill_read` cannot reach elsewhere.
 
 ## Testing
 

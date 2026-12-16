@@ -3,6 +3,26 @@ name: investigate-runtime-bug
 description: The program does the wrong thing at run time and the cause is not yet known
 kind: approach
 title: Investigate a runtime bug
+triggers:
+  - task:bug
+  - task:crash
+  - task:crashes
+  - task:crashing
+  - task:doesn't work
+  - task:does not work
+  - task:not working
+  - task:stopped working
+  - task:exception
+  - task:stack trace
+  - task:stacktrace
+  - task:hangs
+  - task:freezes
+  - task:wrong result
+  - task:wrong value
+  - task:unexpected behaviour
+  - task:unexpected behavior
+  - task:null pointer
+  - task:nullpointerexception
 priority: 60
 version: 1
 ---

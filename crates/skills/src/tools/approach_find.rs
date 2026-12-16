@@ -1,4 +1,4 @@
-//! `approach.find`: the guides that best match a described situation, by
+//! `approach_find`: the guides that best match a described situation, by
 //! shared words. Returns ids and "use when" lines, never bodies.
 
 use async_trait::async_trait;
@@ -13,11 +13,11 @@ use serde_json::json;
 use crate::ranking::rank;
 use crate::{approach_index, CatalogHandle};
 
-pub const APPROACH_FIND: &str = "approach.find";
+pub const APPROACH_FIND: &str = "approach_find";
 /// The most matches one call returns.
 pub const MAX_MATCHES: usize = 3;
 
-/// Input for the `approach.find` tool.
+/// Input for the `approach_find` tool.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct ApproachFindInput {
     /// One or two sentences on what you are doing and what is going wrong,
@@ -45,7 +45,7 @@ impl ToolExecutor for ApproachFindTool {
             id: ToolId::new(APPROACH_FIND),
             name: "Find approach guides".to_string(),
             description: "Search every approach guide for your situation. Returns up to three \
-                 matching guide ids with when each applies; read one with approach.load."
+                 matching guide ids with when each applies; read one with approach_load."
                 .to_string(),
             input_schema: serde_json::to_value(schema).unwrap_or(json!({})),
         }

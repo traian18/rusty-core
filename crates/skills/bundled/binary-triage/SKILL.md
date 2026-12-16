@@ -3,6 +3,20 @@ name: binary-triage
 description: The target is a compiled binary, library or app bundle, with or without its source
 kind: approach
 title: Triage an unfamiliar binary
+triggers:
+  - task:binary
+  - task:executable
+  - task:dylib
+  - task:.so
+  - task:.dll
+  - task:.exe
+  - task:app bundle
+  - task:firmware
+  - task:disassemble
+  - task:decompile
+  - task:reverse engineer
+  - task:reverse-engineer
+  - task:mach-o
 priority: 65
 version: 1
 ---

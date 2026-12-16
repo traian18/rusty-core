@@ -1,4 +1,4 @@
-//! End-to-end behavior of `skill.load` and `skill.read` against a real
+//! End-to-end behavior of `skill_load` and `skill_read` against a real
 //! skill directory on disk.
 
 use std::path::Path;
@@ -147,11 +147,11 @@ async fn descriptors_carry_stable_tool_ids() {
 
     assert_eq!(
         SkillLoadTool::new(catalog.clone()).descriptor().id.as_str(),
-        "skill.load"
+        "skill_load"
     );
     assert_eq!(
         SkillReadTool::new(catalog).descriptor().id.as_str(),
-        "skill.read"
+        "skill_read"
     );
 }
 
@@ -277,7 +277,7 @@ mod approaches {
         assert!(matches[0].get("text").is_none());
         assert!(result.hints.is_empty());
 
-        let none = run(&tool, json!({ "situation": "compose a sonnet" })).await;
+        let none = run(&tool, json!({ "situation": "bake bread for dinner" })).await;
         assert!(none.output["matches"].as_array().unwrap().is_empty());
         assert!(none.output["note"].as_str().unwrap().contains("11 guides"));
     }
@@ -302,11 +302,11 @@ mod approaches {
         };
         assert_eq!(
             names(approach_tools(bundled().await, true)),
-            ["approach.load", "approach.find"]
+            ["approach_load", "approach_find"]
         );
         assert_eq!(
             names(approach_tools(bundled().await, false)),
-            ["approach.load"]
+            ["approach_load"]
         );
     }
 

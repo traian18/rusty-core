@@ -51,13 +51,19 @@ const GRANTED_WITH: &[(&str, &str)] = &[
     ("repo_risk", "read_file"),
     ("repo_symbol", "read_file"),
     ("code_guidelines", "read_file"),
+    ("approach_load", "read_file"),
+    ("approach_find", "read_file"),
+    ("skill_load", "read_file"),
+    ("skill_read", "read_file"),
     ("job_output", "run_command"),
 ];
 
 /// The read-only repository tools every model that may use tools at all gets,
 /// whatever its step or profile lists: what a repository is, what is risky to
 /// touch, whether an edit made the code better or worse, one symbol's body, and the project's
-/// own code guidelines.
+/// own code guidelines, the approach guides (`approach_load`, `approach_find`) and the
+/// skills (`skill_load`, `skill_read`), which only read guide and skill files and which
+/// the catalogs in the prompt tell every model to call.
 /// They are granted with `read_file` too, so its permission override binds them;
 /// a scope with no tools at all (a step that only replies) stays without them.
 pub const ALWAYS_ADMITTED: &[&str] = &[
@@ -66,6 +72,10 @@ pub const ALWAYS_ADMITTED: &[&str] = &[
     "repo_risk",
     "repo_symbol",
     "code_guidelines",
+    "approach_load",
+    "approach_find",
+    "skill_load",
+    "skill_read",
 ];
 
 /// The tool `name` follows in rules, history, allow-lists and permissions,
@@ -162,7 +172,11 @@ mod tests {
                 "repo_health",
                 "repo_risk",
                 "repo_symbol",
-                "code_guidelines"
+                "code_guidelines",
+                "approach_load",
+                "approach_find",
+                "skill_load",
+                "skill_read"
             ])
         );
         assert_eq!(
@@ -185,6 +199,10 @@ mod tests {
                 "repo_risk",
                 "repo_symbol",
                 "code_guidelines",
+                "approach_load",
+                "approach_find",
+                "skill_load",
+                "skill_read",
                 "job_output"
             ])
         );
@@ -196,7 +214,11 @@ mod tests {
                 "repo_health",
                 "repo_risk",
                 "repo_symbol",
-                "code_guidelines"
+                "code_guidelines",
+                "approach_load",
+                "approach_find",
+                "skill_load",
+                "skill_read"
             ]),
             "run_check alone does not grant run_command"
         );
@@ -220,7 +242,11 @@ mod tests {
                 "repo_health",
                 "repo_risk",
                 "repo_symbol",
-                "code_guidelines"
+                "code_guidelines",
+                "approach_load",
+                "approach_find",
+                "skill_load",
+                "skill_read"
             ])
         );
         assert_eq!(
@@ -233,7 +259,11 @@ mod tests {
                 "repo_health",
                 "repo_risk",
                 "repo_symbol",
-                "code_guidelines"
+                "code_guidelines",
+                "approach_load",
+                "approach_find",
+                "skill_load",
+                "skill_read"
             ]),
             "already listed"
         );
@@ -245,7 +275,11 @@ mod tests {
                 "repo_health",
                 "repo_risk",
                 "repo_symbol",
-                "code_guidelines"
+                "code_guidelines",
+                "approach_load",
+                "approach_find",
+                "skill_load",
+                "skill_read"
             ]),
             "no grant: only the repository tools every model gets"
         );
@@ -262,7 +296,11 @@ mod tests {
                 "repo_health",
                 "repo_risk",
                 "repo_symbol",
-                "code_guidelines"
+                "code_guidelines",
+                "approach_load",
+                "approach_find",
+                "skill_load",
+                "skill_read"
             ]),
             "reading does not admit edit_file"
         );
@@ -275,7 +313,11 @@ mod tests {
                 "repo_health",
                 "repo_risk",
                 "repo_symbol",
-                "code_guidelines"
+                "code_guidelines",
+                "approach_load",
+                "approach_find",
+                "skill_load",
+                "skill_read"
             ]),
             "an admitted tool alone does not grant the tool that admits it"
         );

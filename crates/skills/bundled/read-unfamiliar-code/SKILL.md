@@ -3,7 +3,19 @@ name: read-unfamiliar-code
 description: You are reading a lot of unfamiliar code without getting closer to a change
 kind: approach
 title: Read unfamiliar code with a purpose
-triggers: [signal:tokens_since_edit, signal:reads_of_one_file]
+triggers:
+  - signal:tokens_since_edit
+  - signal:reads_of_one_file
+  - task:how does
+  - task:walk me through
+  - task:what does
+  - task:where is
+  - task:overview of
+  - task:unfamiliar
+  - task:new to this codebase
+  - task:explain how
+  - task:explain what
+  - task:explain why
 priority: 50
 version: 1
 ---

@@ -61,8 +61,31 @@ fn every_bundled_guide_is_a_valid_approach_guide() {
                     "{}: unknown guideline rule {rule}",
                     guide.name
                 ),
+                ApproachTrigger::Task(phrase) => assert!(
+                    !phrase.trim().is_empty() && phrase == &phrase.to_lowercase(),
+                    "{}: task phrase `{phrase}` must be lowercase words",
+                    guide.name
+                ),
             }
         }
+    }
+}
+
+/// Every bundled guide can be reached from the request that starts a run,
+/// not only from a monitor signal: guides that only waited for a signal
+/// were almost never delivered (exxora runs, 2026-12).
+#[test]
+fn every_bundled_guide_has_task_phrases() {
+    for skill in bundled::skills() {
+        let skill = skill.expect("bundled guide parses");
+        let meta = skill.approach.as_ref().expect("kind: approach");
+        assert!(
+            meta.triggers
+                .iter()
+                .any(|trigger| matches!(trigger, ApproachTrigger::Task(_))),
+            "{} has no task: trigger",
+            skill.name
+        );
     }
 }
 

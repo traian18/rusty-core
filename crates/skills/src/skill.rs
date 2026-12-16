@@ -52,7 +52,7 @@ impl SkillSource {
 /// The split between [`description`](Self::description) and
 /// [`instructions`](Self::instructions) is the whole point of the type:
 /// descriptions are cheap and always visible in the system prompt, bodies
-/// are expensive and only reach the model when it calls `skill.load`.
+/// are expensive and only reach the model when it calls `skill_load`.
 #[derive(Debug, Clone)]
 pub struct Skill {
     /// Lowercase `[a-z0-9-]` identifier, equal to the directory name.
@@ -113,8 +113,8 @@ impl Skill {
             return Err(SkillError::InvalidName { path, name });
         }
 
-        // The directory name is what `skill.load` is called with and what
-        // scopes `skill.read`, so a mismatch would make the declared name a
+        // The directory name is what `skill_load` is called with and what
+        // scopes `skill_read`, so a mismatch would make the declared name a
         // lie. Rejecting is better than silently preferring one of them.
         let directory = dir
             .file_name()

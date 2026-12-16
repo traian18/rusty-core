@@ -40,7 +40,7 @@ fn index(guides: Vec<ApproachGuide>, settings: ApproachSettings) -> ApproachInde
 /// `supervision` and guides.
 fn guided(supervision: Value, catalog: ApproachIndex) -> Agent {
     let mut agent = agent(supervision);
-    for name in ["run_check", "approach.load"] {
+    for name in ["run_check", "approach_load"] {
         let id = ToolId::new();
         agent.capabilities.tools.tools.insert(
             id,
@@ -235,7 +235,7 @@ fn the_best_guide_goes_and_the_others_are_named() {
     }
     assert!(text.contains("[approach guide: high v1"), "{text}");
     assert!(
-        text.contains("Also matching: low (approach.load to read it)."),
+        text.contains("Also matching: low (approach_load to read it)."),
         "{text}"
     );
     assert!(!text.contains("Steps of low."));
@@ -271,7 +271,7 @@ fn with_host_delivery_off_nothing_is_triggered_but_loads_still_count() {
     let (id, mut effects) = tool(
         &mut agent,
         run_id,
-        "approach.load",
+        "approach_load",
         json!({"id": "debug-check"}),
     );
     effects.extend(end_turn_with(&mut agent, run_id, "tool_use", 1_000));
@@ -305,7 +305,7 @@ fn a_second_load_of_a_delivered_guide_gets_a_note_and_does_not_run() {
     let (id, effects) = tool(
         &mut agent,
         run_id,
-        "approach.load",
+        "approach_load",
         json!({"id": "debug-check"}),
     );
     assert!(
@@ -369,7 +369,7 @@ fn the_budget_withholds_a_host_delivery_with_one_note_but_loads_are_answered() {
     let (id, mut effects) = tool(
         &mut agent,
         run_id,
-        "approach.load",
+        "approach_load",
         json!({"id": "debug-check"}),
     );
     assert!(effects
@@ -700,8 +700,127 @@ fn step_guides_count_as_delivered_outside_the_budget() {
     let (id, _) = tool(
         &mut agent,
         run_id,
-        "approach.load",
+        "approach_load",
         json!({"id": "debug-check"}),
     );
     assert!(result_text(&agent.state.messages, id).contains("already_delivered"));
+}
+
+fn start_with(agent: &mut Agent, text: &str) -> (RunId, Vec<AgentEffect>) {
+    let effects = agent.apply(AgentCommand::StartRun {
+        input: UserInput {
+            text: text.into(),
+            attachments: vec![],
+        },
+    });
+    let run_id = request(&effects).expect("first request").run_id;
+    (run_id, effects)
+}
+
+fn task_index() -> ApproachIndex {
+    index(
+        vec![
+            guide("tests", 50, &["task:add tests", "task:coverage"]),
+            guide("perf", 55, &["task:slow"]),
+            guide("bug", 60, &["task:bug", "task:doesn't work"]),
+            guide("debug-check", 70, &["signal:checks_without_progress"]),
+        ],
+        ApproachSettings::default(),
+    )
+}
+
+#[test]
+fn the_request_delivers_the_guide_its_task_phrases_match_best() {
+    let mut agent = guided(Value::Null, task_index());
+    let (_, started) = start_with(
+        &mut agent,
+        "Please ADD TESTS for the parser and raise its coverage; it is a bit slow too.",
+    );
+    assert_eq!(
+        delivered(&started),
+        vec![(
+            "tests".to_string(),
+            DeliveryTrigger::Task,
+            "the request mentions \"add tests\", \"coverage\"".to_string()
+        )],
+        "two phrases beat one with a higher priority"
+    );
+    let user = agent
+        .state
+        .messages
+        .iter()
+        .rev()
+        .find(|message| message.role == MessageRole::User)
+        .unwrap();
+    let text: String = user
+        .content
+        .iter()
+        .filter_map(|block| match block {
+            ContentBlock::Text { text } => Some(text.as_str()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(text.starts_with("Please ADD TESTS"), "{text}");
+    assert!(
+        text.contains("[approach guide: tests v1, because: the request mentions")
+            && text.contains("Also matching: perf (approach_load to read it)."),
+        "{text}"
+    );
+    assert_eq!(agent.state.behavior.run.approaches.host_deliveries, 1);
+}
+
+#[test]
+fn a_request_without_task_phrases_gets_no_guide() {
+    let mut agent = guided(Value::Null, task_index());
+    let (_, started) = start_with(
+        &mut agent,
+        "Rename the button label to Save and debug the latest build",
+    );
+    assert!(delivered(&started).is_empty());
+}
+
+#[test]
+fn a_task_guide_is_not_sent_again_later_in_the_conversation() {
+    let mut agent = guided(Value::Null, task_index());
+    let (run_id, started) = start_with(&mut agent, "The export doesn\u{2019}t work");
+    assert_eq!(delivered(&started)[0].0, "bug");
+    answer(&mut agent, run_id, "Fixed it.");
+
+    let (run_id, again) = start_with(&mut agent, "There is another bug in the import");
+    assert!(delivered(&again).is_empty(), "already in the conversation");
+    answer(&mut agent, run_id, "Fixed that too.");
+    let (_, other) = start_with(&mut agent, "and now the page is slow");
+    assert_eq!(delivered(&other)[0].0, "perf");
+}
+
+#[test]
+fn a_step_that_names_its_guides_gets_no_task_guide() {
+    let mut agent = guided(Value::Null, ApproachIndex::default());
+    agent.apply(AgentCommand::SetApproaches {
+        index: task_index(),
+        problems: Vec::new(),
+        step: Some(rusty_protocol::approaches::StepGuides {
+            step: "write-tests".into(),
+            ids: vec!["debug-check".into()],
+        }),
+    });
+    let (_, started) = start_with(&mut agent, "Add tests for the parser.");
+    assert_eq!(
+        delivered(&started),
+        vec![(
+            "debug-check".to_string(),
+            DeliveryTrigger::Step,
+            "write-tests".to_string()
+        )]
+    );
+}
+
+#[test]
+fn with_host_delivery_off_the_request_brings_no_guide() {
+    let mut catalog = task_index();
+    catalog.settings.host_delivery = false;
+    let mut agent = guided(Value::Null, catalog);
+    let (_, started) = start_with(&mut agent, "add tests please");
+    assert!(delivered(&started).is_empty());
 }

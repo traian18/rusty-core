@@ -11,7 +11,7 @@ use crate::handle::CatalogHandle;
 /// outgoing request's system prompt.
 ///
 /// This is the whole of the skills system's prompt footprint. Bodies stay on
-/// disk until the model calls `skill.load`, so the standing cost of having
+/// disk until the model calls `skill_load`, so the standing cost of having
 /// skills installed is one line each rather than one document each.
 ///
 /// Being a [`ContextProvider`] rather than a change to `rusty-agent-core` is

@@ -3,7 +3,19 @@ name: split-long-function
 description: A function or file is over a size or complexity limit, or you cannot make it smaller
 kind: approach
 title: Split a long or complex function
-triggers: [guideline:limits]
+triggers:
+  - guideline:limits
+  - task:long function
+  - task:too long
+  - task:too complex
+  - task:complexity
+  - task:break up
+  - task:split the function
+  - task:split this function
+  - task:split the file
+  - task:split this file
+  - task:god class
+  - task:large file
 priority: 65
 version: 1
 ---

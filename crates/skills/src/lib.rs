@@ -23,7 +23,7 @@
 //! ---
 //!
 //! 1. Read the CSV with `fs.read`.
-//! 2. Fill `template.tex` (read it with `skill.read`).
+//! 2. Fill `template.tex` (read it with `skill_read`).
 //! 3. Render it with `shell.exec`.
 //! ```
 //!
@@ -31,7 +31,7 @@
 //!
 //! The system prompt carries only each skill's **name and description** (see
 //! [`SkillCatalog::catalog_prompt`]). Instruction bodies and bundled files
-//! reach the model only when it calls the `skill.load` / `skill.read` tools
+//! reach the model only when it calls the `skill_load` / `skill_read` tools
 //! from `harness-tool-skills`. Thirty installed skills therefore cost thirty
 //! lines per request, not thirty documents — the difference between skills
 //! being free to install and being something you ration.

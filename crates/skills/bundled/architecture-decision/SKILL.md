@@ -3,6 +3,22 @@ name: architecture-decision
 description: You must decide where new code lives, how modules are split, or how parts depend on each other
 kind: approach
 title: Make an architecture or module-boundary decision
+triggers:
+  - task:architecture
+  - task:architectural
+  - task:new module
+  - task:new service
+  - task:new package
+  - task:new crate
+  - task:new component
+  - task:module boundary
+  - task:module boundaries
+  - task:where should
+  - task:where to put
+  - task:how to structure
+  - task:layering
+  - task:dependency direction
+  - task:microservice
 priority: 60
 version: 1
 ---

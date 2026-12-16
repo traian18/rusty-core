@@ -14,8 +14,8 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
-/// A declared moment that delivers a guide, written `signal:<kind>` or
-/// `guideline:<rule id>` in a guide's front matter.
+/// A declared moment that delivers a guide, written `signal:<kind>`,
+/// `guideline:<rule id>` or `task:<phrase>` in a guide's front matter.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum ApproachTrigger {
@@ -23,11 +23,16 @@ pub enum ApproachTrigger {
     Signal(String),
     /// A guideline rule violated again in the same file after a fix attempt.
     Guideline(String),
+    /// A phrase in the request that starts a run ("add tests", "slow"),
+    /// matched whole-word and case-insensitively.
+    Task(String),
 }
 
 /// Why a trigger string did not parse.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("invalid approach trigger `{0}`: expected `signal:<kind>` or `guideline:<rule>`")]
+#[error(
+    "invalid approach trigger `{0}`: expected `signal:<kind>`, `guideline:<rule>` or `task:<phrase>`"
+)]
 pub struct InvalidTrigger(pub String);
 
 impl FromStr for ApproachTrigger {
@@ -43,6 +48,7 @@ impl FromStr for ApproachTrigger {
         match kind.trim() {
             "signal" => Ok(Self::Signal(name.to_string())),
             "guideline" => Ok(Self::Guideline(name.to_string())),
+            "task" => Ok(Self::Task(name.to_lowercase())),
             _ => Err(invalid()),
         }
     }
@@ -53,6 +59,7 @@ impl fmt::Display for ApproachTrigger {
         match self {
             Self::Signal(name) => write!(f, "signal:{name}"),
             Self::Guideline(rule) => write!(f, "guideline:{rule}"),
+            Self::Task(phrase) => write!(f, "task:{phrase}"),
         }
     }
 }
@@ -127,7 +134,7 @@ pub struct ApproachSettings {
     pub max_host_deliveries: u32,
     #[serde(default = "default_max_tokens")]
     pub max_tokens: u32,
-    /// The host provides `approach.find` itself (a helper model), so the
+    /// The host provides `approach_find` itself (a helper model), so the
     /// engine does not register the built-in one.
     #[serde(default)]
     pub host_find: bool,
@@ -184,6 +191,8 @@ pub enum DeliveryTrigger {
     Signal,
     /// A guideline rule was violated again in the same file.
     Guideline,
+    /// The request that started the run matched one of its task phrases.
+    Task,
     /// The model loaded it.
     Model,
     /// A helper model chose (and possibly condensed) it.
@@ -259,6 +268,9 @@ mod tests {
         assert_eq!(signal.to_string(), "signal:checks_without_progress");
         let rule: ApproachTrigger = " guideline: limits ".parse().unwrap();
         assert_eq!(rule, ApproachTrigger::Guideline("limits".into()));
+        let task: ApproachTrigger = "task: Add Tests".parse().unwrap();
+        assert_eq!(task, ApproachTrigger::Task("add tests".into()));
+        assert_eq!(task.to_string(), "task:add tests");
     }
 
     #[test]

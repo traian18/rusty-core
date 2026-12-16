@@ -249,7 +249,7 @@ impl SkillCatalog {
     ///
     /// This is the progressive-disclosure boundary. Instruction bodies are
     /// deliberately absent — they reach the model only when it calls
-    /// `skill.load`, which is what keeps a directory of thirty skills from
+    /// `skill_load`, which is what keeps a directory of thirty skills from
     /// costing thirty skills' worth of tokens on every request.
     ///
     /// Returns an empty string when there are no skills, so a session
@@ -264,9 +264,9 @@ impl SkillCatalog {
         let mut prompt = String::from(
             "# Available skills\n\n\
              Each entry below is a set of instructions for one kind of task. When a \
-             request matches an entry's description, call the `skill.load` tool with \
+             request matches an entry's description, call the `skill_load` tool with \
              that skill's name to read its full instructions before doing the work. \
-             Use `skill.read` to read any files the skill bundles.\n\n",
+             Use `skill_read` to read any files the skill bundles.\n\n",
         );
         for skill in self
             .skills

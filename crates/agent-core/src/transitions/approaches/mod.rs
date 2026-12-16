@@ -6,6 +6,7 @@ mod deliver;
 mod outcome;
 mod scope;
 mod step;
+mod task;
 mod triggers;
 
 use std::sync::Arc;
@@ -53,8 +54,9 @@ impl Agent {
     /// instead of the body again (C13); the call does not run.
     pub(super) fn already_delivered(&self, call: &ToolCall) -> Option<ToolResult> {
         let key = match call.name.as_str() {
-            "approach.load" => "id",
-            "skill.load" => "name",
+            // `approach.load` and `skill.load`: the names before 2026-12-15, in saved transcripts.
+            "approach_load" | "approach.load" => "id",
+            "skill_load" | "skill.load" => "name",
             _ => return None,
         };
         let id = call.arguments.get(key)?.as_str()?;

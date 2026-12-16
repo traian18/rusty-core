@@ -11,8 +11,8 @@ use crate::skill::Skill;
 /// The most the approach guides may cost a run that gets no delivery, in
 /// tokens: the "Approach guides" section plus the approach tool definitions.
 pub const CATALOG_TOKEN_CAP: usize = 1_500;
-/// The room kept in [`CATALOG_TOKEN_CAP`] for the `approach.load` and
-/// `approach.find` definitions (265 tokens measured; a test keeps them within it).
+/// The room kept in [`CATALOG_TOKEN_CAP`] for the `approach_load` and
+/// `approach_find` definitions (265 tokens measured; a test keeps them within it).
 pub const APPROACH_TOOLS_TOKENS: usize = 280;
 /// Characters per token for the estimates here (the same rough rule the
 /// context crate uses).
@@ -97,7 +97,7 @@ fn to_guide(skill: &Skill, meta: &ApproachMeta) -> ApproachGuide {
 /// The "Approach guides" section of the system prompt: id and "use when"
 /// per in-scope guide, highest priority first, within
 /// [`CATALOG_TOKEN_CAP`] less [`APPROACH_TOOLS_TOKENS`]. Guides that do not fit are counted and left to
-/// `approach.find`. Empty when there are no guides.
+/// `approach_find`. Empty when there are no guides.
 pub fn approach_catalog_prompt(catalog: &SkillCatalog) -> String {
     let guides = guides(catalog);
     if guides.is_empty() {
@@ -105,10 +105,12 @@ pub fn approach_catalog_prompt(catalog: &SkillCatalog) -> String {
     }
     let mut prompt = String::from(
         "# Approach guides\n\n\
-         Each entry is a short guide on how to approach one kind of problem. When your \
-         situation matches an entry, call `approach.load` with its id before you go on. Call \
-         `approach.find` with a sentence describing your situation to search every guide. \
-         Some guides are also given to you when the run shows the problem they cover.\n\n",
+         Each entry is a short guide on how to approach one kind of problem. Check this list \
+         when you start a task and again when an attempt fails or you change method: if an \
+         entry matches, call `approach_load` with its id and follow it before you go on. Call \
+         `approach_find` with a sentence describing your situation to search every guide. \
+         Some guides are given to you when the request or the run shows the problem they \
+         cover; those need no loading.\n\n",
     );
     // Room for the tool definitions and the "more guides" line, which is short.
     let budget = CATALOG_TOKEN_CAP.saturating_sub(APPROACH_TOOLS_TOKENS + 20);
@@ -123,7 +125,7 @@ pub fn approach_catalog_prompt(catalog: &SkillCatalog) -> String {
     }
     if left_out > 0 {
         prompt.push_str(&format!(
-            "- {left_out} more guides are not listed: use `approach.find`.\n"
+            "- {left_out} more guides are not listed: use `approach_find`.\n"
         ));
     }
     prompt
@@ -240,7 +242,7 @@ mod tests {
             "{}",
             estimate_tokens(&prompt)
         );
-        assert!(prompt.contains("more guides are not listed: use `approach.find`"));
+        assert!(prompt.contains("more guides are not listed: use `approach_find`"));
     }
 
     #[test]

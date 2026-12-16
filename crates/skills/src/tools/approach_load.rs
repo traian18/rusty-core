@@ -1,4 +1,4 @@
-//! `approach.load`: one approach guide's full text, by id.
+//! `approach_load`: one approach guide's full text, by id.
 
 use async_trait::async_trait;
 use rusty_protocol::approaches::ApproachSettings;
@@ -13,13 +13,13 @@ use serde_json::json;
 use crate::ranking::closest_ids;
 use crate::{approach_index, CatalogHandle};
 
-pub const APPROACH_LOAD: &str = "approach.load";
+pub const APPROACH_LOAD: &str = "approach_load";
 
-/// Input for the `approach.load` tool.
+/// Input for the `approach_load` tool.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct ApproachLoadInput {
     /// The guide's id, as listed under "Approach guides" or returned by
-    /// `approach.find`.
+    /// `approach_find`.
     pub id: String,
 }
 

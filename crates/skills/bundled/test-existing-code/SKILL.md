@@ -3,6 +3,19 @@ name: test-existing-code
 description: You need to add tests for code that already exists or has few tests
 kind: approach
 title: Write tests for existing code
+triggers:
+  - task:add tests
+  - task:add a test
+  - task:add unit tests
+  - task:write tests
+  - task:write a test
+  - task:unit test
+  - task:unit tests
+  - task:integration test
+  - task:integration tests
+  - task:test coverage
+  - task:tests for
+  - task:missing tests
 priority: 50
 version: 1
 ---

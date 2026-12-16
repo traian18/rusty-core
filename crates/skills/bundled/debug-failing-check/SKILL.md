@@ -3,7 +3,30 @@ name: debug-failing-check
 description: A test, build or lint check keeps failing after a fix attempt
 kind: approach
 title: Debug a failing test or build
-triggers: [signal:same_check_failed, signal:checks_without_progress, signal:repeated_bad_attempt]
+triggers:
+  - signal:same_check_failed
+  - signal:checks_without_progress
+  - signal:repeated_bad_attempt
+  - task:failing test
+  - task:failing tests
+  - task:test fails
+  - task:tests fail
+  - task:test is failing
+  - task:tests are failing
+  - task:test failure
+  - task:build fails
+  - task:build is failing
+  - task:build error
+  - task:compile error
+  - task:compilation error
+  - task:does not compile
+  - task:doesn't compile
+  - task:won't compile
+  - task:type error
+  - task:lint error
+  - task:ci is red
+  - task:ci fails
+  - task:ci is failing
 priority: 70
 version: 1
 ---

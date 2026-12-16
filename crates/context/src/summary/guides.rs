@@ -50,13 +50,18 @@ fn listed(text: &str) -> Vec<String> {
 }
 
 /// Guides delivered in `messages`: host deliveries by their marker,
-/// `approach.load` results by their `id` and `version`.
+/// `approach_load` results by their `id` and `version`.
 fn delivered_in(messages: &[AgentMessage]) -> Vec<String> {
     let loads: BTreeSet<_> = messages
         .iter()
         .flat_map(|message| &message.content)
         .filter_map(|block| match block {
-            ContentBlock::ToolUse { call } if call.name == "approach.load" => Some(call.id),
+            // `approach.load` is the name older transcripts carry.
+            ContentBlock::ToolUse { call }
+                if matches!(call.name.as_str(), "approach_load" | "approach.load") =>
+            {
+                Some(call.id)
+            }
             _ => None,
         })
         .collect();
@@ -134,7 +139,7 @@ mod tests {
             message(vec![ContentBlock::ToolUse {
                 call: ToolCall {
                     id: load,
-                    name: "approach.load".into(),
+                    name: "approach_load".into(),
                     arguments: serde_json::json!({ "id": "refactor-safely" }),
                 },
             }]),

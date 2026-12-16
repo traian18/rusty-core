@@ -20,7 +20,7 @@ pub(super) fn host_text(guide: &ApproachGuide, because: &str, also: &[&ApproachG
     if !also.is_empty() {
         let ids: Vec<&str> = also.iter().map(|guide| guide.id.as_str()).collect();
         text.push_str(&format!(
-            "\nAlso matching: {} (approach.load to read it).",
+            "\nAlso matching: {} (approach_load to read it).",
             ids.join(", ")
         ));
     }
@@ -88,7 +88,7 @@ impl Agent {
             },
         });
         Some(format!(
-            "[approach guide {id} matches, but this run's guide budget is used; approach.load {id} reads it.]"
+            "[approach guide {id} matches, but this run's guide budget is used; approach_load {id} reads it.]"
         ))
     }
 
@@ -115,7 +115,7 @@ impl Agent {
         });
     }
 
-    /// A tool result that carried a guide (`approach.load`, `skill.load` of
+    /// A tool result that carried a guide (`approach_load`, `skill_load` of
     /// a guide, the host's helper): always answered, counted (C22).
     pub(in crate::transitions) fn record_loaded_guides(
         &mut self,
@@ -134,7 +134,9 @@ impl Agent {
                 continue;
             };
             let trigger = match call.name.as_str() {
-                "approach.load" | "skill.load" => DeliveryTrigger::Model,
+                "approach_load" | "approach.load" | "skill_load" | "skill.load" => {
+                    DeliveryTrigger::Model
+                }
                 _ => DeliveryTrigger::Helper,
             };
             let guide = self.loaded_guide(id, *version);

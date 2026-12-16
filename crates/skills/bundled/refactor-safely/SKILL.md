@@ -3,7 +3,20 @@ name: refactor-safely
 description: You are changing the structure of working code, or editing one file again and again
 kind: approach
 title: Refactor without changing behaviour
-triggers: [signal:edits_of_one_file]
+triggers:
+  - signal:edits_of_one_file
+  - task:refactor
+  - task:refactoring
+  - task:restructure
+  - task:reorganize
+  - task:reorganise
+  - task:clean up
+  - task:cleanup
+  - task:rename
+  - task:extract
+  - task:decouple
+  - task:deduplicate
+  - task:simplify
 priority: 55
 version: 1
 ---

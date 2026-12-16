@@ -63,7 +63,7 @@ impl ExecutionBackend for EditingBackend {
                 request_id,
                 call: ToolCall {
                     id: ToolCallId::new(),
-                    name: "approach.load".to_string(),
+                    name: "approach_load".to_string(),
                     arguments: serde_json::json!({ "id": "guide-a" }),
                 },
             });
@@ -214,11 +214,11 @@ async fn approach_tools_are_registered_and_find_can_be_left_to_the_host() {
         .map(|descriptor| descriptor.id.to_string())
         .collect();
     assert!(
-        names.iter().any(|name| name == "approach.load"),
+        names.iter().any(|name| name == "approach_load"),
         "{names:?}"
     );
     assert!(
-        !names.iter().any(|name| name == "approach.find"),
+        !names.iter().any(|name| name == "approach_find"),
         "{names:?}"
     );
 }

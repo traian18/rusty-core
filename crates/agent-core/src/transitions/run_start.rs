@@ -97,6 +97,7 @@ impl Agent {
             content,
             created_at,
         });
+        self.deliver_task_guide(&mut effects);
         self.state.status = AgentStatus::PreparingContext;
         self.state.active_run = Some(run_id);
         let outcome = self.state.behavior.evaluate(RuleEvent::RunStart, None);

@@ -82,7 +82,7 @@ pub enum RpcRequestBody {
         mcp_servers: Vec<McpServerSpec>,
         /// Directories to scan for `SKILL.md` files at session start.
         /// Discovered skills add their catalog to the system prompt and
-        /// merge `skill.load`/`skill.read` into `toolset`. `None` disables
+        /// merge `skill_load`/`skill_read` into `toolset`. `None` disables
         /// skills entirely, which is the default so a client that never
         /// heard of skills gets exactly the behavior it did before.
         #[serde(default)]

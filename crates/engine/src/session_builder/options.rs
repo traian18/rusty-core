@@ -158,7 +158,7 @@ impl SessionBuilder {
     }
 
     /// Discover filesystem skills at [`start`](Self::start), registering
-    /// `skill.load`/`skill.read` and adding the skill catalog to the system
+    /// `skill_load`/`skill_read` and adding the skill catalog to the system
     /// prompt.
     ///
     /// Resolution is deferred to `start()` for the same reason
@@ -166,7 +166,7 @@ impl SessionBuilder {
     /// which needs an async context the fluent builder doesn't have.
     ///
     /// Only each skill's **name and description** reach the system prompt;
-    /// instruction bodies stay on disk until the model calls `skill.load`.
+    /// instruction bodies stay on disk until the model calls `skill_load`.
     /// A session with no discoverable skills pays nothing — no prompt text,
     /// and the tools are still registered so the model can be told about
     /// skills added later in the same workspace.
@@ -181,7 +181,7 @@ impl SessionBuilder {
     }
 
     /// Turn on approach guides with these settings: registers
-    /// `approach.load` (and `approach.find` unless the host brings its
+    /// `approach_load` (and `approach_find` unless the host brings its
     /// own), and rebuilds the guide catalog before each run when guide
     /// files changed. Needs [`skills`](Self::skills); without settings,
     /// guides are on with the defaults only if the catalog has any.

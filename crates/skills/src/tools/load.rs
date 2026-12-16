@@ -9,9 +9,9 @@ use serde::Deserialize;
 use serde_json::json;
 use tracing::info;
 
-pub const SKILL_LOAD: &str = "skill.load";
+pub const SKILL_LOAD: &str = "skill_load";
 
-/// Input for the `skill.load` tool.
+/// Input for the `skill_load` tool.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct LoadInput {
     /// Name of the skill to load, exactly as it appears in the skill
@@ -62,7 +62,7 @@ impl ToolExecutor for SkillLoadTool {
             return Err(ToolError::Timeout);
         }
 
-        info!(skill = %input.name, "skill.load: loading skill");
+        info!(skill = %input.name, "skill_load: loading skill");
 
         // An unknown name is the model's mistake, not an infrastructure
         // fault, so it comes back as a logical error the model can read and
@@ -87,7 +87,7 @@ impl ToolExecutor for SkillLoadTool {
             // The instructions are the valuable part and we already have
             // them; a directory listing that failed shouldn't sink the call.
             Err(error) => {
-                info!(skill = %input.name, error = %error, "skill.load: could not list bundled files");
+                info!(skill = %input.name, error = %error, "skill_load: could not list bundled files");
                 Vec::new()
             }
         };
@@ -103,7 +103,7 @@ impl ToolExecutor for SkillLoadTool {
             }),
             is_error: false,
             // Loading an approach guide this way counts as delivering it,
-            // the same as `approach.load`.
+            // the same as `approach_load`.
             hints: skill
                 .approach
                 .as_ref()

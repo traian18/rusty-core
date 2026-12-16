@@ -3,6 +3,24 @@ name: investigate-performance
 description: Something is too slow or uses too much memory and you need to find out why
 kind: approach
 title: Investigate a performance problem
+triggers:
+  - task:slow
+  - task:slower
+  - task:too slow
+  - task:performance
+  - task:faster
+  - task:speed up
+  - task:latency
+  - task:memory leak
+  - task:memory usage
+  - task:high cpu
+  - task:cpu usage
+  - task:takes too long
+  - task:times out
+  - task:optimize
+  - task:optimise
+  - task:bottleneck
+  - task:n+1
 priority: 55
 version: 1
 ---

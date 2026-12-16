@@ -236,7 +236,7 @@ impl SessionBuilder {
         // the no-explicit-toolset fallback (which reads straight from
         // `tool_registry.descriptors()`) picks the MCP tools up too.
         // Skills are discovered at the same point and for the same reason:
-        // `skill.load`/`skill.read` have to be in the registry and in the
+        // `skill_load`/`skill_read` have to be in the registry and in the
         // root toolset before either is frozen below.
         let mut discovered = DiscoveredTools::default();
         assembly::connect_mcp_servers(

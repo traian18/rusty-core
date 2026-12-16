@@ -3,7 +3,16 @@ name: trace-behaviour
 description: You need to know what an application actually does at run time, not what its code suggests
 kind: approach
 title: Trace a behaviour end to end
-triggers: [signal:reads_of_one_file]
+triggers:
+  - signal:reads_of_one_file
+  - task:what happens when
+  - task:trace
+  - task:which component
+  - task:who calls
+  - task:what calls
+  - task:data flow
+  - task:at run time
+  - task:at runtime
 priority: 65
 version: 1
 ---

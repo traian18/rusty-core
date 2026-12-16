@@ -4,12 +4,12 @@
 //! system prompt. These two tools are how the model pays for the rest, and
 //! only for the skill it actually needs:
 //!
-//! - [`SkillLoadTool`] (`skill.load`) — one skill's full instructions plus a
+//! - [`SkillLoadTool`] (`skill_load`) — one skill's full instructions plus a
 //!   listing of the files it bundles.
-//! - [`SkillReadTool`] (`skill.read`) — one of those bundled files, scoped
+//! - [`SkillReadTool`] (`skill_read`) — one of those bundled files, scoped
 //!   to that skill's directory.
-//! - [`ApproachLoadTool`] (`approach.load`) and [`ApproachFindTool`]
-//!   (`approach.find`) — an approach guide by id, and the guides matching a
+//! - [`ApproachLoadTool`] (`approach_load`) and [`ApproachFindTool`]
+//!   (`approach_find`) — an approach guide by id, and the guides matching a
 //!   described situation.
 //!
 //! Both are ordinary `ToolExecutor`s registered into the session's normal
@@ -53,7 +53,7 @@ pub fn skill_tools(catalog: impl Into<CatalogHandle>) -> Vec<Arc<dyn ToolExecuto
 }
 
 /// Builds the approach guide tools over the same catalog. `include_find` is
-/// false when the host provides its own `approach.find` (a helper model).
+/// false when the host provides its own `approach_find` (a helper model).
 pub fn approach_tools(
     catalog: impl Into<CatalogHandle>,
     include_find: bool,

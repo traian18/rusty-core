@@ -3,6 +3,10 @@ name: refute-hypothesis
 description: You are about to confirm a claim about how something works, and nobody has tried to break it
 kind: approach
 title: Try to break a hypothesis before confirming it
+triggers:
+  - task:root cause
+  - task:prove that
+  - task:hypothesis
 priority: 55
 version: 1
 ---

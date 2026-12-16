@@ -146,7 +146,7 @@ async fn the_catalog_reaches_the_prompt_and_the_tools_are_advertised() {
         .map(|tool| tool.name.as_str())
         .collect();
     assert!(
-        advertised.contains(&"skill.load") && advertised.contains(&"skill.read"),
+        advertised.contains(&"skill_load") && advertised.contains(&"skill_read"),
         "skill tools were not advertised: {advertised:?}"
     );
 }

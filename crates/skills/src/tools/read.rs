@@ -8,15 +8,15 @@ use serde::Deserialize;
 use serde_json::json;
 use tracing::info;
 
-pub const SKILL_READ: &str = "skill.read";
+pub const SKILL_READ: &str = "skill_read";
 
-/// Input for the `skill.read` tool.
+/// Input for the `skill_read` tool.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct ReadInput {
     /// Name of the skill that bundles the file.
     pub skill: String,
     /// Path of the file, relative to the skill's own directory, as listed
-    /// by `skill.load`.
+    /// by `skill_load`.
     pub path: String,
     /// First line to return (1-based, inclusive). Omit to start at the top.
     #[serde(default)]
@@ -158,7 +158,7 @@ impl ToolExecutor for SkillReadTool {
             id: ToolId::new(SKILL_READ),
             name: "Read skill file".to_string(),
             description: "Read a file bundled with a skill, using a path relative to that skill's \
-                 directory as reported by skill.load. Returns the exact file by default; use \
+                 directory as reported by skill_load. Returns the exact file by default; use \
                  start_line/end_line and max_bytes to read a large file in parts."
                 .to_string(),
             input_schema: serde_json::to_value(schema).unwrap_or(json!({})),
@@ -176,7 +176,7 @@ impl ToolExecutor for SkillReadTool {
             return Err(ToolError::Timeout);
         }
 
-        info!(skill = %input.skill, path = %input.path, "skill.read: reading bundled file");
+        info!(skill = %input.skill, path = %input.path, "skill_read: reading bundled file");
 
         let catalog = self.catalog.current();
         let Some(skill) = catalog.get(&input.skill) else {

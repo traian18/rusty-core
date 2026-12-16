@@ -145,7 +145,7 @@ pub(super) struct DiscoveredSkills {
     pub refresher: Option<Arc<dyn ApproachRefresher>>,
 }
 
-/// Discover skills, register `skill.load`/`skill.read` (and the approach
+/// Discover skills, register `skill_load`/`skill_read` (and the approach
 /// tools when guides are on), and return the provider that adds the skill
 /// catalog to the system prompt.
 ///
