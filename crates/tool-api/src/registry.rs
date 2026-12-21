@@ -20,6 +20,11 @@ pub trait ToolRegistry: Send + Sync {
 
     /// Return descriptors for all registered tools.
     fn descriptors(&self) -> Vec<ToolDescriptor>;
+
+    /// The agent using these tools spent `waited` in `agent_wait`, waiting
+    /// for something outside the session. A registry that limits how long an
+    /// attempt may work leaves that time out; a wrapper passes it on.
+    fn note_wait(&self, _waited: std::time::Duration) {}
 }
 
 type RegisteredTool = (ToolDescriptor, Arc<dyn ToolExecutor>);

@@ -20,6 +20,7 @@ pub use setup::RunnerServices;
 mod spawning;
 mod tool_request;
 mod tool_run;
+mod waiting;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -110,6 +111,8 @@ pub struct AgentRunner {
     committer: Option<Arc<SessionCommitter>>,
     backend_tokens: HashMap<RunId, CancellationToken>,
     tool_tokens: HashMap<ToolCallId, CancellationToken>,
+    /// How much of its waiting time (`agent_wait`) the current run has left.
+    wait_budget: crate::wait_tool::Budget,
     /// In-flight completion-gate evaluations, by run.
     evaluation_tokens: HashMap<RunId, CancellationToken>,
     /// In-flight supervisor advice, by run.
@@ -214,6 +217,11 @@ impl AgentRunner {
 
     /// Applies one command and its effects; whether the loop keeps going.
     async fn handle_command(&mut self, command: AgentCommand) -> bool {
+        if matches!(command, AgentCommand::Steer { .. }) {
+            // The message joins the run after the pending tool calls return,
+            // so a wait in progress ends now rather than holding it back.
+            self.wake_waits_for_message();
+        }
         let effects = self.apply_and_publish(command);
         let finished_run = self.dispatch_effects(effects).await;
         if self.fatal_error {

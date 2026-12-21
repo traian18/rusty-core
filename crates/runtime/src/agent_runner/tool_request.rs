@@ -40,7 +40,20 @@ impl AgentRunner {
             self.execute_spawn_tool(call_id, &arguments).await;
             return;
         }
+        // `agent_wait` may wait for an hour: it must not hold a tool permit
+        // meanwhile, and it ends early when the user sends a message.
+        if name == crate::wait_tool::AGENT_WAIT_TOOL_NAME {
+            self.execute_wait_tool(call_id, &arguments);
+            return;
+        }
 
+        // Only the runner marks a call as one of a wait's checks (see
+        // `wait_tool`), which a host may run without asking again: a model
+        // cannot borrow a wait's approval for a call of its own.
+        let mut arguments = arguments;
+        if let Some(fields) = arguments.as_object_mut() {
+            fields.remove("approval_key");
+        }
         let token = self.cancel.child_token();
         self.tool_tokens.insert(call_id, token.clone());
         let run = ToolRun {

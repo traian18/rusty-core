@@ -66,6 +66,8 @@ const GRANTED_WITH: &[(&str, &str)] = &[
 /// the catalogs in the prompt tell every model to call.
 /// They are granted with `read_file` too, so its permission override binds them;
 /// a scope with no tools at all (a step that only replies) stays without them.
+/// `agent_wait` waits for something outside the session (a CI run, a deploy): it
+/// changes nothing, and the command its check runs needs the command grant anyway.
 pub const ALWAYS_ADMITTED: &[&str] = &[
     "repo_overview",
     "repo_health",
@@ -76,6 +78,7 @@ pub const ALWAYS_ADMITTED: &[&str] = &[
     "approach_find",
     "skill_load",
     "skill_read",
+    "agent_wait",
 ];
 
 /// The tool `name` follows in rules, history, allow-lists and permissions,
@@ -176,7 +179,8 @@ mod tests {
                 "approach_load",
                 "approach_find",
                 "skill_load",
-                "skill_read"
+                "skill_read",
+                "agent_wait"
             ])
         );
         assert_eq!(
@@ -203,7 +207,8 @@ mod tests {
                 "approach_find",
                 "skill_load",
                 "skill_read",
-                "job_output"
+                "job_output",
+                "agent_wait"
             ])
         );
         assert_eq!(
@@ -218,7 +223,8 @@ mod tests {
                 "approach_load",
                 "approach_find",
                 "skill_load",
-                "skill_read"
+                "skill_read",
+                "agent_wait"
             ]),
             "run_check alone does not grant run_command"
         );
@@ -246,7 +252,8 @@ mod tests {
                 "approach_load",
                 "approach_find",
                 "skill_load",
-                "skill_read"
+                "skill_read",
+                "agent_wait"
             ])
         );
         assert_eq!(
@@ -263,7 +270,8 @@ mod tests {
                 "approach_load",
                 "approach_find",
                 "skill_load",
-                "skill_read"
+                "skill_read",
+                "agent_wait"
             ]),
             "already listed"
         );
@@ -279,7 +287,8 @@ mod tests {
                 "approach_load",
                 "approach_find",
                 "skill_load",
-                "skill_read"
+                "skill_read",
+                "agent_wait"
             ]),
             "no grant: only the repository tools every model gets"
         );
@@ -300,7 +309,8 @@ mod tests {
                 "approach_load",
                 "approach_find",
                 "skill_load",
-                "skill_read"
+                "skill_read",
+                "agent_wait"
             ]),
             "reading does not admit edit_file"
         );
@@ -317,7 +327,8 @@ mod tests {
                 "approach_load",
                 "approach_find",
                 "skill_load",
-                "skill_read"
+                "skill_read",
+                "agent_wait"
             ]),
             "an admitted tool alone does not grant the tool that admits it"
         );

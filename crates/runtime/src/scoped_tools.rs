@@ -70,6 +70,10 @@ impl ToolRegistry for ScopedToolRegistry {
             .filter(|descriptor| self.allows(descriptor.id.as_str()))
             .collect()
     }
+
+    fn note_wait(&self, waited: std::time::Duration) {
+        self.inner.note_wait(waited);
+    }
 }
 
 /// Backend view that strips tools outside an attempt's allowlist from every

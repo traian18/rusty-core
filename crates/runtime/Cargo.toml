@@ -30,6 +30,7 @@ metrics = { workspace = true }
 futures = { workspace = true }
 git2 = { workspace = true }
 chrono = { workspace = true }
+regex = { workspace = true }
 
 [dev-dependencies]
 rusty-runtime = { path = ".", features = ["testing"] }
@@ -37,3 +38,4 @@ rusty-runtime = { path = ".", features = ["testing"] }
 rusty-session-store = { path = "../session-store", default-features = false, features = ["testing"] }
 tempfile = "3"
 rust_decimal_macros = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }

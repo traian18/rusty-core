@@ -254,6 +254,7 @@ impl SessionBuilder {
             &mut discovered,
         )
         .await;
+        assembly::register_wait_tool(tool_registry.as_ref(), &mut discovered);
         let (skills_provider, approach_refresher) = match skills {
             Some(skills) => (Some(skills.provider), skills.refresher),
             None => (None, None),
@@ -266,6 +267,11 @@ impl SessionBuilder {
             self.execution_policy.as_ref(),
         );
         assembly::mark_delegatable(&mut root_toolset, &self.delegatable_tools);
+        // A sub-agent may wait too; its checks still need a command grant.
+        assembly::mark_delegatable(
+            &mut root_toolset,
+            &[rusty_runtime::wait_tool::AGENT_WAIT_TOOL_NAME.to_owned()],
+        );
         assembly::mark_ask(&mut root_toolset, &self.ask_tools);
         let backend = Arc::new(crate::secret_shield::SecretShieldBackend::new(
             backend,

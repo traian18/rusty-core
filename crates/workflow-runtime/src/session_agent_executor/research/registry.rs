@@ -33,4 +33,8 @@ impl ToolRegistry for WithResearch {
         descriptors.push(self.research.descriptor());
         descriptors
     }
+
+    fn note_wait(&self, waited: std::time::Duration) {
+        self.inner.note_wait(waited);
+    }
 }

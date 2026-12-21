@@ -60,9 +60,13 @@ pub fn is_check(tool: &str) -> bool {
     tool == "run_check"
 }
 
-/// Bookkeeping tools: calling them twice in a row is not a loop.
+/// Bookkeeping tools: calling them twice in a row is not a loop. Waiting
+/// again (`agent_wait`) while a build still runs is not one either.
 pub(crate) fn is_bookkeeping(tool: &str) -> bool {
-    matches!(tool, "update_todos" | "report_progress" | "job_output")
+    matches!(
+        tool,
+        "update_todos" | "report_progress" | "job_output" | "agent_wait"
+    )
 }
 
 /// What an answer without a status line says about itself in its first

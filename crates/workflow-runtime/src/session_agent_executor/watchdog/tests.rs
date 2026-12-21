@@ -239,3 +239,67 @@ fn a_planner_is_nudged_to_write_its_plan_and_never_stopped() {
     assert!(dog.stopped().is_none());
     assert!(dog.refuse().is_none());
 }
+
+#[test]
+fn time_spent_waiting_does_not_count_as_working() {
+    let dog = Watchdog::new(Limits {
+        duration: Duration::from_millis(40),
+        ..Limits::default()
+    });
+    std::thread::sleep(Duration::from_millis(60));
+    dog.note_wait(Duration::from_secs(1));
+    assert!(
+        dog.refuse().is_none(),
+        "the attempt waited, it did not work"
+    );
+    let dog = Watchdog::new(Limits {
+        duration: Duration::from_millis(40),
+        ..Limits::default()
+    });
+    std::thread::sleep(Duration::from_millis(60));
+    assert!(dog.refuse().is_some());
+}
+
+#[tokio::test]
+async fn a_wait_s_checks_are_not_counted_and_its_time_reaches_the_watchdog() {
+    use rusty_runtime::testing::{FakeToolExecutor, FakeToolRegistry};
+    use rusty_tool_api::{ToolDescriptor, ToolId, ToolInput};
+
+    let dog = Watchdog::new(Limits {
+        tool_calls: Threshold { nudge: 1, stop: 2 },
+        duration: Duration::from_millis(40),
+        ..Limits::default()
+    });
+    let mut inner = FakeToolRegistry::new();
+    inner.add_executor(Arc::new(FakeToolExecutor::new(ToolDescriptor {
+        id: ToolId::new("run_command"),
+        name: "run_command".into(),
+        description: String::new(),
+        input_schema: json!({}),
+    })));
+    let registry = WatchedRegistry {
+        inner: Arc::new(inner),
+        watchdog: dog.clone(),
+    };
+    let command = registry.get_executor("run_command").unwrap();
+    for _ in 0..5 {
+        let result = command
+            .execute(
+                ToolInput {
+                    arguments: json!({ "program": "gh", "approval_key": "agent_wait:call-1" }),
+                },
+                CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+        assert!(result.output.get("workflow_note").is_none());
+    }
+    assert!(
+        dog.stopped().is_none(),
+        "five checks are not five tool calls"
+    );
+
+    std::thread::sleep(Duration::from_millis(60));
+    registry.note_wait(Duration::from_secs(1));
+    assert!(dog.refuse().is_none());
+}

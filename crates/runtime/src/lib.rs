@@ -31,6 +31,7 @@ pub mod session_runtime;
 pub mod spawn_tool;
 mod supervisor;
 pub mod traits;
+pub mod wait_tool;
 pub mod workspace;
 
 pub use integration::{IntegrationError, IntegrationFactory, IntegrationRegistry};

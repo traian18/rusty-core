@@ -153,6 +153,8 @@ struct Signals {
     monitor: MonitorState,
     stopped: Option<String>,
     refused: u32,
+    /// Time spent in `agent_wait`, which does not count as working.
+    waited: Duration,
 }
 
 /// The signals of one build attempt.
@@ -185,11 +187,17 @@ impl Watchdog {
         self.hard_stop.clone()
     }
 
+    /// The agent waited this long for something outside the attempt.
+    fn note_wait(&self, waited: Duration) {
+        self.signals.lock().unwrap().waited += waited;
+    }
+
     /// Before a call runs: refuses it when the attempt was stopped (or ran
     /// out of time), with the message the model gets instead of a result.
     fn refuse(&self) -> Option<String> {
         let mut signals = self.signals.lock().unwrap();
-        if signals.stopped.is_none() && self.started.elapsed() >= self.limits.duration {
+        let worked = self.started.elapsed().saturating_sub(signals.waited);
+        if signals.stopped.is_none() && worked >= self.limits.duration {
             signals.stopped = Some(format!(
                 "the attempt ran for more than {} minutes",
                 self.limits.duration.as_secs() / 60
@@ -299,6 +307,11 @@ impl ToolRegistry for WatchedRegistry {
     fn descriptors(&self) -> Vec<rusty_tool_api::ToolDescriptor> {
         self.inner.descriptors()
     }
+
+    fn note_wait(&self, waited: Duration) {
+        self.watchdog.note_wait(waited);
+        self.inner.note_wait(waited);
+    }
 }
 
 struct WatchedTool {
@@ -329,6 +342,10 @@ impl rusty_tool_api::ToolExecutor for WatchedTool {
                 is_error: true,
                 hints: Vec::new(),
             });
+        }
+        // A wait's checks are polling, not work: they are not counted.
+        if rusty_runtime::wait_tool::is_wait_check(&input.arguments) {
+            return self.inner.execute(input, cancel).await;
         }
         let arguments = input.arguments.clone();
         let mut result = self.inner.execute(input, cancel).await?;
