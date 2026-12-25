@@ -486,6 +486,24 @@ async fn refresh_reuses_the_snapshot_until_head_config_or_state_changes() {
     assert_eq!(service.get(&first.id).unwrap().head, first.head);
 }
 
+/// libgit2 2.0 writes refreshed file times into the index unless told not to.
+#[tokio::test]
+async fn analysing_leaves_the_index_file_alone() {
+    let repo = TestRepo::new();
+    repo.write("a.rs", "1\n");
+    repo.commit("c1", ALICE, START);
+    std::fs::File::options()
+        .write(true)
+        .open(repo.path().join("a.rs"))
+        .and_then(|file| file.set_modified(std::time::UNIX_EPOCH))
+        .unwrap();
+    let index = || std::fs::read(repo.path().join(".git/index")).unwrap();
+    let before = index();
+    let snapshot = refresh(&service(&repo)).await;
+    assert!(!snapshot.coverage.working_tree_dirty);
+    assert_eq!(before, index());
+}
+
 #[tokio::test]
 async fn cancelled_refresh_keeps_the_previous_snapshot() {
     let repo = TestRepo::new();

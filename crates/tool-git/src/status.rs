@@ -84,9 +84,10 @@ fn run_status(
     let repo = git2::Repository::discover(repo_root).map_err(|e| e.to_string())?;
 
     let mut options = git2::StatusOptions::new();
-    options.include_untracked(true);
+    // Reading the status must not write to the user's `.git/index`.
+    options.include_untracked(true).update_index(false);
     if let Some(path) = path_filter {
-        options.pathspec(path);
+        options.pathspec(path).map_err(|e| e.to_string())?;
     }
 
     let statuses = repo
@@ -130,6 +131,25 @@ mod tests {
                 .expect("commit");
         }
         repo
+    }
+
+    /// libgit2 2.0 writes refreshed file times into the index unless told not to.
+    #[test]
+    fn reading_the_status_leaves_the_index_file_alone() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        init_repo_with_commit(dir.path());
+        crate::testing::make_index_stale(dir.path(), "a.txt");
+        let before = std::fs::read(dir.path().join(".git/index")).expect("index");
+        assert!(run_status(dir.path(), None).expect("status").is_empty());
+        let after = std::fs::read(dir.path().join(".git/index")).expect("index");
+        assert_eq!(before, after);
+    }
+
+    #[test]
+    fn a_path_git_cannot_take_is_an_error() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        init_repo_with_commit(dir.path());
+        assert!(run_status(dir.path(), Some("a\0b")).is_err());
     }
 
     #[tokio::test]

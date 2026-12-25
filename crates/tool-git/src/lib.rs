@@ -12,6 +12,8 @@ mod log;
 mod patch;
 mod show;
 mod status;
+#[cfg(test)]
+mod testing;
 
 pub use diff::{GitDiffInput, GitDiffTool};
 pub use log::{GitLogInput, GitLogTool};

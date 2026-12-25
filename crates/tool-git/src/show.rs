@@ -95,7 +95,7 @@ fn run_show(repo_root: &Path, input: &GitShowInput) -> Result<serde_json::Value,
     let parent_tree = commit.parent(0).ok().and_then(|parent| parent.tree().ok());
 
     let mut options = git2::DiffOptions::new();
-    apply_pathspecs(&mut options, input.filters.paths.iter().map(String::as_str));
+    apply_pathspecs(&mut options, input.filters.paths.iter().map(String::as_str))?;
     let diff = repo
         .diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), Some(&mut options))
         .map_err(|e| e.to_string())?;

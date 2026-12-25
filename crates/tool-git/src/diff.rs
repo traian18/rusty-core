@@ -89,6 +89,8 @@ fn run_diff(
     let repo = git2::Repository::discover(repo_root).map_err(|e| e.to_string())?;
 
     let mut options = git2::DiffOptions::new();
+    // Reading a diff must not write to the user's `.git/index`.
+    options.update_index(false);
     apply_pathspecs(
         &mut options,
         input
@@ -96,7 +98,7 @@ fn run_diff(
             .iter()
             .chain(&input.filters.paths)
             .map(String::as_str),
-    );
+    )?;
 
     let diff = if input.staged {
         let head_tree = repo

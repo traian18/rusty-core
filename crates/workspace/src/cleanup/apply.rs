@@ -50,7 +50,7 @@ fn forget_missing_worktrees(root: &Path) {
     let Ok(names) = repo.worktrees() else {
         return;
     };
-    for name in names.iter().flatten().flatten() {
+    for name in names.iter().flatten() {
         if let Ok(worktree) = repo.find_worktree(name) {
             if !worktree.path().exists() {
                 let _ = worktree.prune(None);

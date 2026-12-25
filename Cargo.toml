@@ -108,7 +108,7 @@ anyhow = "1"
 tracing = "0.1"
 regex = "1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
-git2 = "0.21"
+git2 = "0.22"
 rusqlite = { version = "0.41", features = ["bundled"] }
 r2d2 = "0.8"
 r2d2_sqlite = "0.36"

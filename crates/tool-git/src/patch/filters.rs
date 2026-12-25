@@ -56,18 +56,20 @@ impl DiffFilters {
     }
 }
 
-/// Adds every non-empty pathspec to `options`.
+/// Adds every non-empty pathspec to `options`; a path Git cannot take (one
+/// with a NUL byte) is an error, never a diff of everything.
 pub(crate) fn apply_pathspecs<'a>(
     options: &mut git2::DiffOptions,
     paths: impl IntoIterator<Item = &'a str>,
-) {
+) -> Result<(), String> {
     for path in paths
         .into_iter()
         .map(str::trim)
         .filter(|path| !path.is_empty())
     {
-        options.pathspec(path);
+        options.pathspec(path).map_err(|e| e.to_string())?;
     }
+    Ok(())
 }
 
 /// `String::truncate` panics inside a multi-byte character; this backs off

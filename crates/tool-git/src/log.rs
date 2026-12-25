@@ -98,7 +98,9 @@ fn commit_touches_path(repo: &git2::Repository, commit: &git2::Commit, path: &st
     };
     let parent_tree = commit.parent(0).ok().and_then(|parent| parent.tree().ok());
     let mut options = git2::DiffOptions::new();
-    options.pathspec(path);
+    if options.pathspec(path).is_err() {
+        return false;
+    }
     match repo.diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), Some(&mut options)) {
         Ok(diff) => diff.deltas().len() > 0,
         Err(_) => false,

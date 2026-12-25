@@ -16,6 +16,19 @@ fn init_repo_with_commit(dir: &Path) -> git2::Repository {
     repo
 }
 
+/// libgit2 2.0 writes refreshed file times into the index unless told not to.
+#[test]
+fn reading_a_diff_leaves_the_index_file_alone() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    init_repo_with_commit(dir.path());
+    crate::testing::make_index_stale(dir.path(), "a.txt");
+    let before = std::fs::read(dir.path().join(".git/index")).expect("index");
+    let input = serde_json::from_value(json!({ "staged": false })).expect("input");
+    run_diff(dir.path(), &input).expect("diff");
+    let after = std::fs::read(dir.path().join(".git/index")).expect("index");
+    assert_eq!(before, after);
+}
+
 #[tokio::test]
 async fn shows_unstaged_working_tree_diff() {
     let dir = tempfile::tempdir().expect("tempdir");

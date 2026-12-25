@@ -64,7 +64,11 @@ impl GitHistorySource for Libgit2HistorySource {
                 GitAnalysisError::Failed(format!("no readable HEAD commit: {}", error.message()))
             })?;
         let mut options = StatusOptions::new();
-        options.include_untracked(false).include_ignored(false);
+        // Analysing the history must not write to the user's `.git/index`.
+        options
+            .include_untracked(false)
+            .include_ignored(false)
+            .update_index(false);
         let working_tree_dirty = repo
             .statuses(Some(&mut options))
             .map_err(failed)?
