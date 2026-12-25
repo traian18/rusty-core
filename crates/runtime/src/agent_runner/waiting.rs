@@ -9,7 +9,7 @@ use rusty_protocol::tools::ToolResult;
 use super::mailbox::deliver;
 use super::AgentRunner;
 use crate::permissions::{PermissionOutcome, PermissionPolicy};
-use crate::wait_tool::{self, CheckTool, Checker, ToolChecker, WaitKind, WakeReason};
+use crate::wait_tool::{self, CheckTool, Checker, ToolChecker, WakeReason};
 
 impl AgentRunner {
     /// Starts the wait `call_id` asked for; its result reaches the mailbox
@@ -17,10 +17,7 @@ impl AgentRunner {
     pub(super) fn execute_wait_tool(&mut self, call_id: ToolCallId, arguments: &serde_json::Value) {
         let commands = self.task.commands_tx.clone();
         let prepared = wait_tool::parse(arguments).and_then(|request| {
-            let checker = match &request.kind {
-                WaitKind::Timed { .. } => None,
-                WaitKind::Check { check, .. } => Some(self.wait_checker(call_id, check)?),
-            };
+            let checker = self.wait_checker(call_id, &request.check)?;
             Ok((request, checker))
         });
         let (request, checker) = match prepared {
@@ -88,7 +85,7 @@ impl AgentRunner {
         };
         let (tool, executor) = CheckTool::ALL.into_iter().find_map(usable).ok_or(
             "This session may not run commands, so agent_wait cannot run a check here. \
-             Wait with `seconds` alone and check with the tools you have.",
+             Do not wait; go on with your work or report it as pending.",
         )?;
         Ok(Box::new(ToolChecker::new(
             tool,

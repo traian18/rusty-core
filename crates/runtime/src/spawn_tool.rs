@@ -46,8 +46,6 @@ const DEFAULT_DELEGATED_TOOL_NAMES: &[&str] = &[
     "git.log",
     "git.show",
     "web_fetch",
-    // Waits for something outside the session; its check needs a command grant.
-    "agent_wait",
     // The same reads under the names an IDE host registers them by.
     "read_file",
     "list_files",

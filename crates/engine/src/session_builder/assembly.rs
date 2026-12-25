@@ -257,14 +257,10 @@ pub(super) fn mark_ask(toolset: &mut AgentToolset, names: &[String]) {
     }
 }
 
-/// Adds `agent_wait` to the session: every model that may use tools at all
-/// may wait for something outside it (a CI run, a deploy). A session with no
-/// tools (it only replies) stays without it, like the other tools every model
-/// gets; a registry that already has it, or takes no tools, is left as it is.
+/// Adds `agent_wait` to a session that can run commands: a wait only lasts
+/// while a command says remote work (a CI run, a deployment) is still running,
+/// so a session without a command tool has no use for it.
 pub(super) fn register_wait_tool(registry: &dyn ToolRegistry, discovered: &mut DiscoveredTools) {
-    if registry.descriptors().is_empty() && discovered.capabilities.is_empty() {
-        return;
-    }
     if let Some(descriptor) = rusty_runtime::wait_tool::register(registry) {
         discovered
             .capabilities

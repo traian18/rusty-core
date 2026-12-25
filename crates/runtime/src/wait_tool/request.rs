@@ -4,30 +4,22 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
+use super::outside;
 use super::until::Until;
 use super::{
-    DEFAULT_CHECK_INTERVAL, DEFAULT_CHECK_WAIT, MAX_CHECK_INTERVAL, MAX_CHECK_WAIT, MAX_TIMED_WAIT,
+    DEFAULT_CHECK_INTERVAL, DEFAULT_CHECK_WAIT, MAX_CHECK_INTERVAL, MAX_CHECK_WAIT,
     MIN_CHECK_INTERVAL,
 };
 
-/// One wait, as the model asked for it.
+/// One wait, as the model asked for it: run `check` every `interval` until
+/// its condition holds, for at most `max` (before the run's budget is applied).
 #[derive(Debug, Clone)]
 pub struct WaitRequest {
     /// What the model is waiting for, shown to the user.
     pub reason: String,
-    pub kind: WaitKind,
-}
-
-#[derive(Debug, Clone)]
-pub enum WaitKind {
-    /// Wait this long, then answer.
-    Timed { duration: Duration },
-    /// Run `check` every `interval` until its condition holds, for at most `max`.
-    Check {
-        check: CheckSpec,
-        interval: Duration,
-        max: Duration,
-    },
+    pub check: CheckSpec,
+    pub interval: Duration,
+    pub max: Duration,
 }
 
 /// The command a wait runs to see whether it can stop.
@@ -39,19 +31,11 @@ pub struct CheckSpec {
     pub until: Until,
 }
 
-impl WaitRequest {
-    /// The longest this wait may last, before the run's budget is applied.
-    pub fn requested(&self) -> Duration {
-        match &self.kind {
-            WaitKind::Timed { duration } => *duration,
-            WaitKind::Check { max, .. } => *max,
-        }
-    }
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawRequest {
+    #[serde(default)]
+    waiting_for: Option<String>,
     #[serde(default)]
     reason: Option<String>,
     #[serde(default)]
@@ -74,7 +58,7 @@ struct RawCheck {
     until: Option<RawUntil>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct RawUntil {
     #[serde(default)]
@@ -89,43 +73,32 @@ struct RawUntil {
 pub fn parse(arguments: &serde_json::Value) -> Result<WaitRequest, String> {
     let raw: RawRequest = serde_json::from_value(arguments.clone())
         .map_err(|error| format!("agent_wait arguments are not valid: {error}."))?;
+    outside::check_kind(raw.waiting_for.as_deref())?;
     let reason = raw
         .reason
         .map(|reason| reason.trim().to_owned())
         .filter(|reason| !reason.is_empty())
         .ok_or("agent_wait needs a `reason`: what you are waiting for, in a few words.")?;
-    let kind = match raw.check {
-        None => {
-            if raw.max_seconds.is_some() {
-                return Err(
-                    "`max_seconds` only applies with `check`; for a timed wait give `seconds`."
-                        .into(),
-                );
-            }
-            let seconds = raw
-                .seconds
-                .ok_or("agent_wait needs `seconds` (how long to wait), or a `check` to run.")?;
-            WaitKind::Timed {
-                duration: positive("seconds", seconds)?.min(MAX_TIMED_WAIT),
-            }
-        }
-        Some(check) => WaitKind::Check {
-            interval: raw
-                .seconds
-                .map(|seconds| positive("seconds", seconds))
-                .transpose()?
-                .unwrap_or(DEFAULT_CHECK_INTERVAL)
-                .clamp(MIN_CHECK_INTERVAL, MAX_CHECK_INTERVAL),
-            max: raw
-                .max_seconds
-                .map(|seconds| positive("max_seconds", seconds))
-                .transpose()?
-                .unwrap_or(DEFAULT_CHECK_WAIT)
-                .min(MAX_CHECK_WAIT),
-            check: check_spec(check)?,
-        },
-    };
-    Ok(WaitRequest { reason, kind })
+    let check = raw.check.ok_or(
+        "agent_wait needs a `check`: the command that tells whether it is done, such as `gh run view`. \
+         It does not pause for a fixed time; when no command can tell, go on with your work or end your turn and say what is pending.",
+    )?;
+    Ok(WaitRequest {
+        reason,
+        check: check_spec(check)?,
+        interval: raw
+            .seconds
+            .map(|seconds| positive("seconds", seconds))
+            .transpose()?
+            .unwrap_or(DEFAULT_CHECK_INTERVAL)
+            .clamp(MIN_CHECK_INTERVAL, MAX_CHECK_INTERVAL),
+        max: raw
+            .max_seconds
+            .map(|seconds| positive("max_seconds", seconds))
+            .transpose()?
+            .unwrap_or(DEFAULT_CHECK_WAIT)
+            .min(MAX_CHECK_WAIT),
+    })
 }
 
 fn check_spec(raw: RawCheck) -> Result<CheckSpec, String> {
@@ -138,14 +111,13 @@ fn check_spec(raw: RawCheck) -> Result<CheckSpec, String> {
             "`check.program` is `{program}`: give the program alone and its arguments in `check.args`."
         ));
     }
-    let until = match raw.until {
-        None => Until::Changes,
-        Some(until) => Until::parse(
-            until.output_matches,
-            until.output_not_matches,
-            until.exit_code,
-        )?,
-    };
+    outside::check_command(&program, &raw.args)?;
+    let until = raw.until.unwrap_or_default();
+    let until = Until::parse(
+        until.output_matches,
+        until.output_not_matches,
+        until.exit_code,
+    )?;
     Ok(CheckSpec {
         program,
         args: raw.args,

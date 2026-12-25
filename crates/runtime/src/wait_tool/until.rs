@@ -11,8 +11,6 @@ pub enum Until {
     NotMatches(Regex),
     /// The command exits with this code.
     ExitCode(i64),
-    /// The output differs from what the first check printed.
-    Changes,
 }
 
 impl Until {
@@ -29,9 +27,9 @@ impl Until {
         .iter()
         .filter(|given| **given)
         .count();
-        if given > 1 {
+        if given != 1 {
             return Err(
-                "`check.until` takes one of `output_matches`, `output_not_matches` or `exit_code`."
+                "`check.until` needs exactly one of `output_matches`, `output_not_matches` or `exit_code`: what the check shows once the work is done."
                     .into(),
             );
         }
@@ -45,21 +43,26 @@ impl Until {
         Ok(match (matches, not_matches, exit_code) {
             (Some(pattern), _, _) => Self::Matches(regex(pattern)?),
             (_, Some(pattern), _) => Self::NotMatches(regex(pattern)?),
-            (_, _, Some(code)) => Self::ExitCode(code),
-            _ => Self::Changes,
+            (_, _, code) => Self::ExitCode(code.unwrap_or_default()),
         })
     }
 
     /// Whether a check that printed `output` and exited with `exit_code` ends
-    /// the wait; `first` is what the wait's first check printed.
-    pub fn met(&self, output: &str, exit_code: Option<i64>, first: Option<&str>) -> bool {
+    /// the wait.
+    pub fn met(&self, output: &str, exit_code: Option<i64>) -> bool {
         let output = output.trim_end();
         match self {
             Self::Matches(regex) => regex.is_match(output),
             Self::NotMatches(regex) => !regex.is_match(output),
             Self::ExitCode(code) => exit_code == Some(*code),
-            Self::Changes => first.is_some_and(|first| first.trim_end() != output),
         }
+    }
+
+    /// Whether a non-zero `exit_code` means the check itself went wrong: a
+    /// condition on the output says nothing about the code, and a command that
+    /// keeps failing (not signed in, no such run) would otherwise be waited on.
+    pub fn is_failure(&self, exit_code: Option<i64>) -> bool {
+        !matches!(self, Self::ExitCode(_)) && exit_code.is_some_and(|code| code != 0)
     }
 
     /// The condition in words, for the result.
@@ -68,7 +71,6 @@ impl Until {
             Self::Matches(regex) => format!("the output matches /{}/", regex.as_str()),
             Self::NotMatches(regex) => format!("the output no longer matches /{}/", regex.as_str()),
             Self::ExitCode(code) => format!("the command exits with code {code}"),
-            Self::Changes => "the output changes".into(),
         }
     }
 }

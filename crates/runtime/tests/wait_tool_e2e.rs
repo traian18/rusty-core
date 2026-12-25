@@ -248,6 +248,27 @@ async fn until(done: impl Fn() -> bool, what: &str) {
     .unwrap_or_else(|_| panic!("timed out waiting for {what}"));
 }
 
+/// A wait for a CI run, as a model calls it.
+fn ci_wait() -> serde_json::Value {
+    serde_json::json!({
+        "waiting_for": "ci_run",
+        "reason": "CI run",
+        "check": { "program": "gh", "args": ["run", "list"], "until": { "output_matches": "completed" } }
+    })
+}
+
+/// A session whose `run_command` always prints `output`.
+fn start_with_command(output: &'static str) -> (Harness, Arc<Mutex<Vec<serde_json::Value>>>) {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let mut registry = FakeToolRegistry::new();
+    registry.add_executor(Arc::new(ScriptedCommand {
+        calls: calls.clone(),
+        outputs: Mutex::new(vec![output]),
+    }));
+    let harness = start(&[AGENT_WAIT_TOOL_NAME, "run_command"], registry);
+    (harness, calls)
+}
+
 /// Wakes call `call_id` once its wait is running.
 async fn wake_when_waiting(call_id: ToolCallId, reason: WakeReason) {
     until(
@@ -259,13 +280,8 @@ async fn wake_when_waiting(call_id: ToolCallId, reason: WakeReason) {
 
 #[tokio::test]
 async fn a_host_wakes_a_wait_by_its_call_id() {
-    let harness = start(&[AGENT_WAIT_TOOL_NAME], FakeToolRegistry::new());
-    let call = harness
-        .call(
-            AGENT_WAIT_TOOL_NAME,
-            serde_json::json!({ "reason": "CI run", "seconds": 600 }),
-        )
-        .await;
+    let (harness, _) = start_with_command("in_progress");
+    let call = harness.call(AGENT_WAIT_TOOL_NAME, ci_wait()).await;
     wake_when_waiting(call, WakeReason::Event("background job-1 finished".into())).await;
     let result = harness.result(call).await;
     assert!(result.contains("background job-1 finished"), "{result}");
@@ -274,13 +290,8 @@ async fn a_host_wakes_a_wait_by_its_call_id() {
 
 #[tokio::test]
 async fn a_message_from_the_user_ends_the_wait() {
-    let harness = start(&[AGENT_WAIT_TOOL_NAME], FakeToolRegistry::new());
-    let call = harness
-        .call(
-            AGENT_WAIT_TOOL_NAME,
-            serde_json::json!({ "reason": "CI run", "seconds": 600 }),
-        )
-        .await;
+    let (harness, _) = start_with_command("in_progress");
+    let call = harness.call(AGENT_WAIT_TOOL_NAME, ci_wait()).await;
     until(
         || wait_tool::is_waiting(&call.to_string()),
         "the wait to start",
@@ -310,15 +321,7 @@ async fn a_check_runs_through_run_command_marked_as_the_wait_s_own() {
         outputs: Mutex::new(vec!["completed"]),
     }));
     let harness = start(&[AGENT_WAIT_TOOL_NAME, "run_command"], registry);
-    let call = harness
-        .call(
-            AGENT_WAIT_TOOL_NAME,
-            serde_json::json!({
-                "reason": "CI run",
-                "check": { "program": "gh", "args": ["run", "list"], "until": { "output_matches": "completed" } }
-            }),
-        )
-        .await;
+    let call = harness.call(AGENT_WAIT_TOOL_NAME, ci_wait()).await;
     let result = harness.result(call).await;
     assert!(result.contains("Done waiting"), "{result}");
     let calls = calls.lock().unwrap().clone();
@@ -339,12 +342,7 @@ async fn a_session_that_may_not_run_commands_cannot_run_a_check() {
     }));
     // run_command is registered, but this agent is not offered it.
     let harness = start(&[AGENT_WAIT_TOOL_NAME], registry);
-    let call = harness
-        .call(
-            AGENT_WAIT_TOOL_NAME,
-            serde_json::json!({ "reason": "CI run", "check": { "program": "gh" } }),
-        )
-        .await;
+    let call = harness.call(AGENT_WAIT_TOOL_NAME, ci_wait()).await;
     let result = harness.result(call).await;
     assert!(result.contains("may not run commands"), "{result}");
     assert!(calls.lock().unwrap().is_empty());
@@ -360,12 +358,7 @@ async fn a_wait_holds_no_tool_permit() {
         outputs: Mutex::new(vec!["hello"]),
     }));
     let harness = start(&[AGENT_WAIT_TOOL_NAME, "run_command"], registry);
-    let wait = harness
-        .call(
-            AGENT_WAIT_TOOL_NAME,
-            serde_json::json!({ "reason": "CI run", "seconds": 600 }),
-        )
-        .await;
+    let wait = harness.call(AGENT_WAIT_TOOL_NAME, ci_wait()).await;
     until(
         || wait_tool::is_waiting(&wait.to_string()),
         "the wait to start",
@@ -404,4 +397,22 @@ async fn a_model_cannot_mark_its_own_command_as_a_wait_s_check() {
     assert_eq!(calls[0]["program"], "gh");
     assert!(calls[0].get("approval_key").is_none(), "{:?}", calls[0]);
     harness.stop().await;
+}
+
+#[tokio::test]
+async fn a_pause_or_a_local_check_never_starts_a_wait() {
+    let pause = serde_json::json!({ "waiting_for": "ci_run", "reason": "tests", "seconds": 600 });
+    let mut local = ci_wait();
+    local["check"]["program"] = "cargo".into();
+    for (arguments, why) in [
+        (pause, "does not pause for a fixed time"),
+        (local, "only looks at this machine"),
+    ] {
+        let (harness, calls) = start_with_command("completed");
+        let call = harness.call(AGENT_WAIT_TOOL_NAME, arguments).await;
+        let result = harness.result(call).await;
+        assert!(result.contains(why), "{result}");
+        assert!(calls.lock().unwrap().is_empty());
+        harness.stop().await;
+    }
 }

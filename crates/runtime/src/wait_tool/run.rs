@@ -1,5 +1,5 @@
-//! The wait itself: sleep (or check, sleep, check …) until it is time, the
-//! condition holds, someone wakes it, or the run is cancelled.
+//! The wait itself: check, sleep, check … until the condition holds, it is
+//! time, someone wakes it, or the run is cancelled.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -9,7 +9,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::check::{CheckRun, Checker};
 use super::hub::{self, WakeReason};
-use super::request::{WaitKind, WaitRequest};
+use super::request::WaitRequest;
 use super::{MAX_CHECK_FAILURES, RUN_BUDGET};
 use crate::locks::MutexExt;
 
@@ -46,12 +46,10 @@ impl Budget {
 /// Why a wait ended.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Ended {
-    /// A timed wait ran its time, or a check's condition never held in time.
+    /// The check's condition never held in time.
     TimeUp,
     /// The check's condition held.
     ConditionMet,
-    /// Someone asked for a check now (a timed wait ends for it).
-    CheckNow,
     /// Something happened the model should know about.
     Woken(String),
     /// The check cannot run.
@@ -78,39 +76,36 @@ pub struct WaitOutcome {
     pub checks: u32,
     /// The last check that ran.
     pub last: Option<CheckRun>,
-    /// The check's command line and condition, for a wait with a check.
-    pub command: Option<String>,
-    pub until: Option<String>,
+    /// The check's command line and condition.
+    pub command: String,
+    pub until: String,
 }
 
-/// One wait, as the tool call `call_id` of agent `owner` in run `run_key`.
-/// A wait with a check needs `checker`; without one it cannot run its check.
+/// One wait, as the tool call `call_id` of agent `owner` in run `run_key`:
+/// checks at once, so waiting for something already done costs nothing.
 pub async fn run(
     request: WaitRequest,
     call_id: String,
     owner: String,
     run_key: &str,
     budget: &Budget,
-    checker: Option<Box<dyn Checker>>,
+    mut checker: Box<dyn Checker>,
     cancel: CancellationToken,
 ) -> WaitOutcome {
     let remaining = budget.remaining(run_key);
-    let requested = request.requested();
-    let limit = requested.min(remaining);
+    let limit = request.max.min(remaining);
+    let until = &request.check.until;
     let mut outcome = WaitOutcome {
         reason: request.reason.clone(),
         ended: Ended::TimeUp,
         waited: Duration::ZERO,
         limit,
-        shortened: limit < requested,
+        shortened: limit < request.max,
         budget_left: remaining,
         checks: 0,
         last: None,
-        command: checker.as_ref().map(|checker| checker.command_line()),
-        until: match &request.kind {
-            WaitKind::Check { check, .. } => Some(check.until.describe()),
-            WaitKind::Timed { .. } => None,
-        },
+        command: checker.command_line(),
+        until: until.describe(),
     };
     if limit.is_zero() {
         outcome.ended = Ended::BudgetUsed;
@@ -120,69 +115,52 @@ pub async fn run(
     let mut registration = hub::register(call_id, owner);
     let started = Instant::now();
     let deadline = started + limit;
-    match request.kind {
-        WaitKind::Timed { .. } => {
-            outcome.ended = tokio::select! {
-                _ = tokio::time::sleep_until(deadline) => Ended::TimeUp,
-                Some(wake) = registration.wakes.recv() => match wake {
-                    WakeReason::CheckNow => Ended::CheckNow,
-                    WakeReason::Event(event) => Ended::Woken(event),
-                },
-                _ = cancel.cancelled() => Ended::Cancelled,
-            };
+    let mut failures = 0;
+    outcome.ended = loop {
+        let ran = checker.check(&cancel).await;
+        outcome.checks += 1;
+        let stop = match &ran {
+            CheckRun::Cancelled => Some(Ended::Cancelled),
+            CheckRun::Refused(why) => Some(Ended::CheckRefused(why.clone())),
+            CheckRun::Ran { output, exit_code } if until.met(output, *exit_code) => {
+                Some(Ended::ConditionMet)
+            }
+            CheckRun::Ran { exit_code, .. } if !until.is_failure(*exit_code) => {
+                failures = 0;
+                None
+            }
+            CheckRun::Ran { exit_code, .. } => {
+                failures += 1;
+                (failures >= MAX_CHECK_FAILURES).then(|| {
+                    Ended::CheckFailed(format!(
+                        "it exited with code {}",
+                        exit_code.unwrap_or_default()
+                    ))
+                })
+            }
+            CheckRun::Failed(why) => {
+                failures += 1;
+                (failures >= MAX_CHECK_FAILURES).then(|| Ended::CheckFailed(why.clone()))
+            }
+        };
+        outcome.last = Some(ran);
+        if let Some(ended) = stop {
+            break ended;
         }
-        WaitKind::Check {
-            check, interval, ..
-        } => match checker {
-            None => {
-                outcome.ended = Ended::CheckRefused(
-                    "this session has no command tool to run the check with".into(),
-                );
-            }
-            Some(mut checker) => {
-                let mut first: Option<String> = None;
-                let mut failures = 0;
-                outcome.ended = loop {
-                    let ran = checker.check(&cancel).await;
-                    outcome.checks += 1;
-                    let stop = match &ran {
-                        CheckRun::Cancelled => Some(Ended::Cancelled),
-                        CheckRun::Refused(why) => Some(Ended::CheckRefused(why.clone())),
-                        CheckRun::Failed(why) => {
-                            failures += 1;
-                            (failures >= MAX_CHECK_FAILURES)
-                                .then(|| Ended::CheckFailed(why.clone()))
-                        }
-                        CheckRun::Ran { output, exit_code } => {
-                            failures = 0;
-                            let baseline = first.get_or_insert_with(|| output.clone());
-                            check
-                                .until
-                                .met(output, *exit_code, Some(baseline))
-                                .then_some(Ended::ConditionMet)
-                        }
-                    };
-                    outcome.last = Some(ran);
-                    if let Some(ended) = stop {
-                        break ended;
-                    }
-                    let now = Instant::now();
-                    if now >= deadline {
-                        break Ended::TimeUp;
-                    }
-                    let next = (now + interval).min(deadline);
-                    tokio::select! {
-                        _ = tokio::time::sleep_until(next) => {}
-                        Some(wake) = registration.wakes.recv() => match wake {
-                            WakeReason::CheckNow => {}
-                            WakeReason::Event(event) => break Ended::Woken(event),
-                        },
-                        _ = cancel.cancelled() => break Ended::Cancelled,
-                    }
-                };
-            }
-        },
-    }
+        let now = Instant::now();
+        if now >= deadline {
+            break Ended::TimeUp;
+        }
+        let next = (now + request.interval).min(deadline);
+        tokio::select! {
+            _ = tokio::time::sleep_until(next) => {}
+            Some(wake) = registration.wakes.recv() => match wake {
+                WakeReason::CheckNow => {}
+                WakeReason::Event(event) => break Ended::Woken(event),
+            },
+            _ = cancel.cancelled() => break Ended::Cancelled,
+        }
+    };
     outcome.waited = started.elapsed();
     budget.spend(run_key, outcome.waited);
     outcome.budget_left = remaining.saturating_sub(outcome.waited);

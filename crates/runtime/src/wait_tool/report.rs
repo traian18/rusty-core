@@ -24,53 +24,44 @@ fn text(outcome: &WaitOutcome) -> (String, bool) {
     let reason = &outcome.reason;
     let mut lines = Vec::new();
     let mut is_error = false;
-    match (&outcome.ended, &outcome.command) {
-        (Ended::BudgetUsed, _) => {
+    let command = &outcome.command;
+    let until = &outcome.until;
+    match &outcome.ended {
+        Ended::BudgetUsed => {
             is_error = true;
             lines.push(format!(
                 "Not waiting: this run has used all of its waiting time ({}). Do not wait again; report where things stand and what is still pending ({reason}).",
                 duration(RUN_BUDGET)
             ));
         }
-        (Ended::Cancelled, _) => lines.push(format!("The wait was cancelled after {waited}.")),
-        (Ended::Woken(event), _) => lines.push(format!(
-            "Woken after {waited} of {limit}: {event}. Deal with that first; call agent_wait again afterwards if you still need to wait for {reason}."
+        Ended::Cancelled => lines.push(format!("The wait was cancelled after {waited}.")),
+        Ended::Woken(event) => lines.push(format!(
+            "Woken after {waited} of {limit}: {event}. Deal with that first; it was waiting for {reason}."
         )),
-        (Ended::CheckNow, _) => lines.push(format!(
-            "Woken after {waited} of {limit}: you were asked to check now. Check on it ({reason})."
-        )),
-        (Ended::TimeUp, None) => lines.push(format!(
-            "Waited {waited} for: {reason}. Check on it now; if it is still not done, call agent_wait again."
-        )),
-        (Ended::TimeUp, Some(command)) => {
+        Ended::TimeUp => {
             lines.push(format!(
-                "Still waiting after {waited} and {} of `{command}`: {} did not happen within {limit}.",
+                "Still waiting after {waited} and {} of `{command}`: {until} did not happen within {limit}.",
                 checks(outcome.checks),
-                outcome.until.as_deref().unwrap_or("the condition"),
             ));
             lines.push(format!(
-                "Wait again if it is worth it ({} of this run's waiting time left), or report it as still pending.",
+                "Report it as still pending, or wait again only if the output below shows it is still progressing ({} of this run's waiting time left).",
                 duration(outcome.budget_left)
             ));
         }
-        (Ended::ConditionMet, command) => lines.push(format!(
-            "Done waiting after {waited} and {} of `{}`: {}.",
+        Ended::ConditionMet => lines.push(format!(
+            "Done waiting after {waited} and {} of `{command}`: {until}.",
             checks(outcome.checks),
-            command.as_deref().unwrap_or("the check"),
-            outcome.until.as_deref().unwrap_or("the condition held"),
         )),
-        (Ended::CheckRefused(why), command) => {
+        Ended::CheckRefused(why) => {
             is_error = true;
             lines.push(format!(
-                "The check `{}` cannot run: {why}. Check on it with your other tools instead, or wait without a check.",
-                command.as_deref().unwrap_or("?")
+                "The check `{command}` cannot run: {why}. Do not wait on it; go on with your work or report it as pending."
             ));
         }
-        (Ended::CheckFailed(why), command) => {
+        Ended::CheckFailed(why) => {
             is_error = true;
             lines.push(format!(
-                "The check `{}` failed {MAX_CHECK_FAILURES} times in a row (last: {why}). Look at why before waiting on it again.",
-                command.as_deref().unwrap_or("?")
+                "The check `{command}` failed {MAX_CHECK_FAILURES} times in a row (last: {why}). Fix the command before waiting on it again; if that exit code only means the work is still running, use `until.exit_code`."
             ));
         }
     }

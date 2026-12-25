@@ -45,7 +45,8 @@ pub fn allows_tool(policy: &ExecutionPolicy, name: &str) -> bool {
     if name == "save_workflow" && policy.mode != ExecutionMode::Execute {
         return false;
     }
-    if is_command_tool(name) {
+    // A wait runs a command every so often: the same grants.
+    if is_command_tool(name) || name == "agent_wait" {
         return allows_command_execution(policy);
     }
     // The debugger and the tracer start the program (and the debugger runs

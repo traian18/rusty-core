@@ -13,16 +13,14 @@ use rusty_tool_api::{
     ToolResult,
 };
 
-use super::AGENT_WAIT_TOOL_NAME;
+use super::outside::KINDS;
+use super::{CheckTool, AGENT_WAIT_TOOL_NAME};
 
-const DESCRIPTION: &str = "Wait for something outside this conversation to finish, such as a CI or GitHub Actions run, a deploy, a release or someone's review, instead of ending your turn while it is still in progress. \
-Two ways to wait: \
-(1) `seconds` alone waits that long (up to 1800), then you check on it yourself and wait again if needed. \
-(2) With `check`, the command is run every `seconds` (default 60, at least 10) and the wait ends as soon as `check.until` holds, or after `max_seconds` (default 1800, up to 3600). A long wait then costs one call: prefer it whenever a command can tell whether the thing is done, e.g. program `gh`, args [\"run\", \"list\", \"--commit\", \"<sha>\", \"--json\", \"status\", \"-q\", \".[0].status\"], until {\"output_not_matches\": \"queued|in_progress|waiting|pending|^$\"}. \
-The check runs through the session's command tool under the same approval as any command (asked once for the whole wait); give program and args separately, never a shell line. \
-`until` takes one of `output_matches` or `output_not_matches` (a regular expression on the output, trailing whitespace removed) or `exit_code`; without `until` the wait ends when the output changes. \
-The wait ends early when the user sends a message or asks you to check now; the result says why it ended and shows the last check's output. \
-For a background job of your own (one you started with background: true), use job_output with wait_seconds instead. A run can wait two hours in all.";
+const DESCRIPTION: &str = "Pause until work on another system finishes: a CI or GitHub Actions run, a deployment, a release being published. It stops you until then, so most tasks never need it. \
+Call it only when all of these hold: you started or were asked to follow that remote work, you have seen that it is still running, and you can do nothing else useful before it finishes. \
+Never use it to pause or pace yourself, to wait for a local command, build, test run, check, dev server or file, for a background job (job_output), a sub-agent (its result comes by itself) or the user (end your turn). Those are refused or waste the user's time: go on with your work. \
+`check` is run at once and then every `seconds`; the wait ends as soon as `check.until` holds, or after `max_seconds`. It must ask the other system, e.g. waiting_for \"ci_run\", program `gh`, args [\"run\", \"list\", \"--commit\", \"<sha>\", \"--json\", \"status\", \"-q\", \".[0].status\"], until {\"output_not_matches\": \"queued|in_progress|waiting|pending|^$\"}. Give program and args separately, never a shell line. \
+The result says why the wait ended and shows the last check's output.";
 
 /// The tool's descriptor, in the shape registries store.
 pub fn wait_tool_descriptor() -> ToolDescriptor {
@@ -33,24 +31,25 @@ pub fn wait_tool_descriptor() -> ToolDescriptor {
         input_schema: json!({
             "type": "object",
             "properties": {
+                "waiting_for": {
+                    "type": "string",
+                    "enum": KINDS,
+                    "description": "The kind of remote work. If none fits, do not call this tool."
+                },
                 "reason": {
                     "type": "string",
-                    "description": "What you are waiting for, in a few words; the user sees it, e.g. \"GitHub Actions run #70 is still in progress\"."
-                },
-                "seconds": {
-                    "type": "number",
-                    "description": "Without check: how long to wait (up to 1800). With check: how often to run it (default 60, 10 to 600)."
+                    "description": "Which run, deployment or release, in a few words; the user sees it, e.g. \"GitHub Actions run #70\"."
                 },
                 "check": {
                     "type": "object",
-                    "description": "A command that tells whether the thing is done, run every `seconds` until `until` holds.",
+                    "description": "The command that asks the other system whether it is done.",
                     "properties": {
                         "program": { "type": "string", "description": "The program to run, such as `gh`." },
                         "args": { "type": "array", "items": { "type": "string" }, "description": "Its arguments, one per item." },
                         "cwd": { "type": "string", "description": "The folder to run it in; the workspace root when omitted." },
                         "until": {
                             "type": "object",
-                            "description": "When to stop waiting; give one field. Omitted: when the output changes.",
+                            "description": "What the check shows once the work is done, whether it succeeded or failed; give exactly one field.",
                             "properties": {
                                 "output_matches": { "type": "string", "description": "Stop when the output matches this regular expression." },
                                 "output_not_matches": { "type": "string", "description": "Stop when the output no longer matches this regular expression." },
@@ -59,24 +58,31 @@ pub fn wait_tool_descriptor() -> ToolDescriptor {
                             "additionalProperties": false
                         }
                     },
-                    "required": ["program"],
+                    "required": ["program", "until"],
                     "additionalProperties": false
+                },
+                "seconds": {
+                    "type": "number",
+                    "description": "How often to run the check (default 60, 10 to 600)."
                 },
                 "max_seconds": {
                     "type": "number",
-                    "description": "With check: the longest to wait (default 1800, up to 3600)."
+                    "description": "The longest to wait (default 1800, up to 3600)."
                 }
             },
-            "required": ["reason"],
+            "required": ["waiting_for", "reason", "check"],
             "additionalProperties": false
         }),
     }
 }
 
-/// Adds `agent_wait` to `registry` unless it is already there; the
-/// descriptor when it was added.
+/// Adds `agent_wait` to `registry` when it has a command tool to run checks
+/// with and does not have it yet; the descriptor when it was added.
 pub fn register(registry: &dyn ToolRegistry) -> Option<ToolDescriptor> {
-    if registry.get_executor(AGENT_WAIT_TOOL_NAME).is_some() {
+    let runs_commands = CheckTool::ALL
+        .into_iter()
+        .any(|tool| registry.get_executor(tool.name()).is_some());
+    if !runs_commands || registry.get_executor(AGENT_WAIT_TOOL_NAME).is_some() {
         return None;
     }
     let executor = Arc::new(DescriptorOnly);
